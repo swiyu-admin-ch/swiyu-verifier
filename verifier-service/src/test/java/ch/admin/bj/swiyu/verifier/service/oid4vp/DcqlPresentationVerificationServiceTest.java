@@ -477,6 +477,8 @@ class DcqlPresentationVerificationServiceTest {
                 .sdJwt(sdJwt)
                 .statusVerificationResult(Optional.of(new StatusVerificationResultDto(true, Optional.of(0))))
                 .build();
+    }
+
     private static Stream<List<String>> faultyVpTokenSource() {
         var nullContainingList = new LinkedList<String>();
         nullContainingList.add(null);

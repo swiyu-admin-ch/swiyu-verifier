@@ -4,6 +4,7 @@ import ch.admin.bj.swiyu.core.trust.client.api.TrustProtocol20Api;
 import ch.admin.bj.swiyu.core.trust.client.model.PagedModelString;
 import ch.admin.bj.swiyu.verifier.common.config.CacheProperties;
 import ch.admin.bj.swiyu.verifier.common.config.TrustRegistryProperties;
+import ch.admin.bj.swiyu.verifier.common.util.time.TimeUtil;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -18,15 +19,21 @@ import org.jspecify.annotations.NonNull;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Service;
 
+import com.nimbusds.jwt.JWTParser;
+
+import java.text.ParseException;
+import java.time.Instant;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 /**
  * Service that fetches and caches Trust Protocol 2.0 trust statements
- * ({@code idTS} and {@code pvaTS})
+ * ({@code idTS}, {@code pvaTS}, and {@code vqPS})
  * from the Trust Registry sidechannel API.
  *
  * <p>
@@ -96,6 +103,7 @@ public class TrustStatementCacheService {
     private final Cache<String, ValidatedSingleTrustStatement> piTLSCache;
     private final Cache<String, ValidatedSingleTrustStatement> ncTLSCache;
     private final Cache<String, List<ValidatedSingleTrustStatement>> piaTsCache;
+    private final Cache<String, ValidatedSingleTrustStatement> vqpsCache;
 
     /**
      * Constructs the cache service with injected API client and configuration.
@@ -120,6 +128,7 @@ public class TrustStatementCacheService {
         this.piTLSCache = buildTrustStatementCache();
         this.ncTLSCache = buildTrustStatementCache();
         this.piaTsCache = buildTrustStatementListCache();
+        this.vqpsCache = buildTrustStatementCache();
     }
 
     /**
@@ -237,6 +246,71 @@ public class TrustStatementCacheService {
     }
 
     /**
+     * Retrieves and validates a published vqPS by its JTI.
+     *
+     * @param jti                the published statement identifier
+     * @param verifierDid        the effective verifier DID expected in {@code sub}
+     * @param requiredValidUntil the time through which the statement must remain valid
+     * @return the validated statement, or empty when it is unavailable or invalid
+     */
+    public Optional<ValidatedVqps> getVerificationQueryPublicStatement(
+            UUID jti, String verifierDid, Instant requiredValidUntil) {
+        if (jti == null || requiredValidUntil == null) {
+            throw new IllegalArgumentException("vqPS JTI and required validity deadline are required");
+        }
+        var cached = vqpsCache.get(jti.toString(), this::fetchVerificationQueryPublicStatement);
+        if (cached == null || !cached.valid || cached.trustStatement.isEmpty()) {
+            return Optional.empty();
+        }
+
+        String jwt = cached.trustStatement.orElseThrow();
+        try {
+            var claims = JWTParser.parse(jwt).getJWTClaimsSet();
+            if (verifierDid == null || verifierDid.isBlank()) {
+                throw new IllegalArgumentException("The effective verifier DID must not be blank");
+            }
+            String statementJtiClaim = claims.getJWTID();
+            if (statementJtiClaim == null) {
+                throw new IllegalArgumentException("The vqPS must contain a JTI");
+            }
+            UUID statementJti = UUID.fromString(statementJtiClaim);
+            if (!jti.equals(statementJti)) {
+                throw new IllegalArgumentException("The fetched vqPS JTI does not match the requested JTI");
+            }
+            if (!Objects.equals(verifierDid, claims.getSubject())) {
+                throw new IllegalArgumentException("The vqPS subject does not match the effective verifier DID");
+            }
+
+            Object requestClaim = claims.getClaim("request");
+            if (!(requestClaim instanceof Map<?, ?> request)) {
+                throw new IllegalArgumentException("The vqPS must contain a request object");
+            }
+            if (!"DCQL".equals(request.get("type"))) {
+                throw new IllegalArgumentException("The vqPS request must use the DCQL type");
+            }
+            Object scopeClaim = request.get("scope");
+            if (!(scopeClaim instanceof String scope) || scope.isBlank()) {
+                throw new IllegalArgumentException("The vqPS request must contain a non-blank scope");
+            }
+            Object dcqlQuery = request.get("query");
+            if (!(dcqlQuery instanceof Map<?, ?>)) {
+                throw new IllegalArgumentException("The vqPS request must contain a DCQL query");
+            }
+
+            var expiration = claims.getExpirationTime();
+            var minimumExpiration = requiredValidUntil.plusSeconds(properties.getVqpsExpiryBufferSeconds());
+            if (expiration == null || expiration.toInstant().isBefore(minimumExpiration)) {
+                throw new IllegalArgumentException("The vqPS expires before the verification session");
+            }
+            return Optional.of(new ValidatedVqps(jwt, scope, request));
+        } catch (ParseException e) {
+            throw new IllegalStateException("Failed to parse the published vqPS", e);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Invalid published vqPS for JTI " + jti + ": " + e.getMessage(), e);
+        }
+    }
+
+    /**
      * Invalidates all cached Trust Statements (idTS and pvaTS) for the given DID.
      *
      * <p>
@@ -338,6 +412,46 @@ public class TrustStatementCacheService {
         } catch (RuntimeException e) {
             log.warn("An error occured while fetching piaTS for issuer {}: {}", issuerDid, e.getMessage());
             return null; // Returning an empty list here will cause it to be cached for cacheProperties.getRequestBackoffSeconds()
+        }
+    }
+
+    private ValidatedSingleTrustStatement fetchVerificationQueryPublicStatement(String jti) {
+        try {
+            String jwt = trustProtocol20Api.getVqPS(UUID.fromString(jti)).block();
+            if (jwt == null) {
+                log.warn("No vqPS found in the Trust Registry for JTI {}", jti);
+                return new ValidatedSingleTrustStatement(
+                        Optional.empty(), false, TimeUnit.SECONDS.toNanos(cacheProperties.getRequestBackoffSeconds()));
+            }
+            return validateVqpsStatement(jwt, jti);
+        } catch (org.springframework.web.reactive.function.client.WebClientResponseException.NotFound
+                 | org.springframework.web.reactive.function.client.WebClientResponseException.Gone e) {
+            log.info("No active vqPS found in the Trust Registry for JTI {}", jti);
+            return new ValidatedSingleTrustStatement(
+                    Optional.empty(), false, TimeUnit.SECONDS.toNanos(cacheProperties.getRequestBackoffSeconds()));
+        }
+    }
+
+    private ValidatedSingleTrustStatement validateVqpsStatement(String jwt, String jti) {
+        try {
+            trustStatementValidator.validateSignature(jwt);
+            var expiration = JWTParser.parse(jwt).getJWTClaimsSet().getExpirationTime();
+            if (expiration == null || !expiration.toInstant().isAfter(Instant.now())) {
+                log.warn("vqPS for JTI {} has no expiration or is expired", jti);
+                return new ValidatedSingleTrustStatement(
+                        Optional.empty(), false, TimeUnit.SECONDS.toNanos(cacheProperties.getRequestBackoffSeconds()));
+            }
+
+            long ttl = TimeUtil.minNanosUntilExpiry(Long.MAX_VALUE, expiration);
+            ttl = Math.max(0, ttl - TimeUnit.SECONDS.toNanos(properties.getClockSkewBufferSeconds()));
+            if (properties.getMaxCacheTtlSeconds() > 0) {
+                ttl = Math.min(ttl, TimeUnit.SECONDS.toNanos(properties.getMaxCacheTtlSeconds()));
+            }
+            return new ValidatedSingleTrustStatement(Optional.of(jwt), ttl > 0, ttl);
+        } catch (ParseException e) {
+            log.warn("Unable to parse vqPS for JTI {}", jti, e);
+            return new ValidatedSingleTrustStatement(
+                    Optional.empty(), false, TimeUnit.SECONDS.toNanos(cacheProperties.getRequestBackoffSeconds()));
         }
     }
 
@@ -457,5 +571,15 @@ public class TrustStatementCacheService {
     }
 
     public record ValidatedSingleTrustStatement(@NonNull Optional<String> trustStatement, boolean valid, long ttl) {
+    }
+
+    /**
+     * A vqPS JWT and the scope validated for use by a verifier.
+     *
+     * @param jwt   the compact serialized vqPS
+     * @param scope the scope to include in the Authorization Request
+     * @param request the published request object containing the registered DCQL query
+     */
+    public record ValidatedVqps(String jwt, String scope, Map<?, ?> request) {
     }
 }

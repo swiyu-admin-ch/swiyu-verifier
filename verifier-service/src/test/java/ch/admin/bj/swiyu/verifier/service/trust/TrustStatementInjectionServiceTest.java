@@ -5,6 +5,7 @@ import ch.admin.bj.swiyu.verifier.common.config.ApplicationProperties;
 import ch.admin.bj.swiyu.verifier.domain.management.ConfigurationOverride;
 import ch.admin.bj.swiyu.verifier.domain.management.Management;
 import ch.admin.bj.swiyu.verifier.dto.requestobject.RequestObjectDto;
+import ch.admin.bj.swiyu.verifier.dto.management.dcql.DcqlQueryDto;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.MACSigner;
@@ -17,6 +18,7 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -155,6 +157,31 @@ class TrustStatementInjectionServiceTest {
         RequestObjectDto result = injectionService.injectVerifierInfo(base, VERIFIER_DID, managementEntity);
 
         assertThat(result).isSameAs(base);
+    }
+
+    @Test
+    void injectVerifierInfo_withPublishedVqpsJti_injectsStatementAndUsesScope() {
+        UUID jti = UUID.randomUUID();
+        String jwt = "published-vqps-jwt";
+        when(managementEntity.getVqpsJti()).thenReturn(jti);
+        when(managementEntity.getExpiresAt()).thenReturn(Instant.now().plusSeconds(3600).toEpochMilli());
+        when(cacheService.getVerificationQueryPublicStatement(
+                eq(jti), eq(VERIFIER_DID), any(Instant.class)))
+                .thenReturn(Optional.of(new TrustStatementCacheService.ValidatedVqps(
+                        jwt,
+                        "com.example.age",
+                        java.util.Map.of("type", "DCQL", "scope", "com.example.age", "query", java.util.Map.of()))));
+
+        var result = injectionService.injectVerifierInfo(
+                RequestObjectDto.builder().dcqlQuery(mock(DcqlQueryDto.class)).build(),
+                VERIFIER_DID,
+                managementEntity);
+
+        assertThat(result.getScope()).isEqualTo("com.example.age");
+        assertThat(result.getDcqlQuery()).isNull();
+        assertThat(result.getVerifierInfo())
+                .singleElement()
+                .satisfies(entry -> assertThat(entry.getData()).isEqualTo(jwt));
     }
 
     // --- helpers ---

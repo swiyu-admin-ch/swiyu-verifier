@@ -13,9 +13,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.stereotype.Service;
 
 import java.text.ParseException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Injects Trust Protocol 2.0 trust statements into the JWT-Secured Authorization Request.
@@ -24,13 +26,15 @@ import java.util.Optional;
  * <ul>
  *   <li>{@code idTS} – Identity Trust Statement (fetched from TMS and cached in-memory)</li>
  *   <li>{@code pvaTS} – Protected Verification Authorization Trust Statements (cached in-memory as a list)</li>
+ *   <li>{@code vqPS} – the statement referenced by a management record's JTI or local query hash</li>
  * </ul>
  * <p>
  * Thread safety is guaranteed by the builder pattern: a fresh {@link RequestObjectDto} is created
  * per call via {@code toBuilder().build()} – no shared mutable state is mutated.
  * <p>
- * Conditionally active: if {@code swiyu.trust-registry.api-url} is absent, the Authorization
- * Request is returned unmodified and no trust statements are injected.
+ * Conditionally active: if {@code swiyu.trust-registry.api-url} is absent, no trust statements are
+ * injected. A management explicitly referencing a published vqPS is rejected if the integration
+ * is unavailable, rather than silently sending a request without that statement.
  */
 @Slf4j
 @Service
@@ -59,9 +63,8 @@ public class TrustStatementInjectionService {
 
     /**
      * Returns a new {@link RequestObjectDto} with the {@code verifier_info} array populated from
-     * the active {@code idTS} and all available {@code pvaTS} JWTs that pass signature verification.
-     * Unavailable or failed statements are skipped with a warning; the request object is always
-     * returned to ensure graceful degradation.
+     * active trust statements. Unavailable idTS and pvaTS statements are skipped for graceful
+     * degradation; an explicitly referenced vqPS must resolve successfully or request creation fails.
      *
      * @param requestObject the base request object to enrich
      * @param verifierDid   the verifier DID under which idTS / pvaTS are looked up in the
@@ -147,8 +150,8 @@ public class TrustStatementInjectionService {
     }
 
     /**
-     * Looks up the persisted vqPS JWT for the scope stored on the management entity and,
-     * if found and still valid, appends it to the {@code verifier_info} list.
+     * Resolves the vqPS referenced by the management entity, either from the local cache or by
+     * JTI from the Trust Registry, and appends it to {@code verifier_info}.
      *
      * <p>Per OID4VP + Trust Protocol 2.0: when a vqPS is injected, the Authorization Request
      * MUST use {@code scope} instead of {@code dcql_query} (they are mutually exclusive).
@@ -156,9 +159,27 @@ public class TrustStatementInjectionService {
      *
      * @param verifierInfo     the list to append to
      * @param managementEntity the current verification session
-     * @return the vqPS scope if a valid vqPS was injected, {@link Optional#empty()} otherwise
+     * @return the vqPS scope if a statement was injected, or empty when no vqPS was requested
+     * @throws IllegalStateException if an explicitly referenced vqPS cannot be resolved
      */
     private Optional<String> injectVqPs(List<VerifierInfoEntryDto> verifierInfo, Management managementEntity) {
+        UUID jti = managementEntity.getVqpsJti();
+        if (jti != null) {
+            var statement = trustStatementCacheService.getVerificationQueryPublicStatement(
+                            jti,
+                            managementEntity.getConfigurationOverride()
+                                    .verifierDidOrDefault(applicationProperties.getClientId()),
+                            Instant.ofEpochMilli(managementEntity.getExpiresAt()))
+                    .orElseThrow(() -> new IllegalStateException("Published vqPS is unavailable for JTI " + jti));
+            try {
+                trustStatementValidator.validateSignature(statement.jwt());
+            } catch (JwtValidatorException e) {
+                throw new IllegalStateException("Published vqPS signature validation failed for JTI " + jti, e);
+            }
+            verifierInfo.add(VerifierInfoEntryDto.ofJwt(statement.jwt()));
+            return Optional.of(statement.scope());
+        }
+
         String queryHash = managementEntity.getVqpsQueryHash();
         if (queryHash == null) {
             return Optional.empty();

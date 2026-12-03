@@ -12,8 +12,9 @@ Potentially breaking changes are additionally documented in our [Change Dossiers
 ## Test Applications
 During development and integration phases, our testing tools help to validate the behavior of the swiyu Generic Issuer and -Verifier components.
 
-- The [Generic Application Test](https://github.com/swiyu-admin-ch/swiyu-generic-application-test) runs end-to-end tests using a mocked wallet.
 - The [Generic Test Wallet](https://github.com/swiyu-admin-ch/swiyu-generic-test-wallet) simulates a wallet for testing issuance and verification flows with your own deployment.
+- The [Generic Application Test](https://github.com/swiyu-admin-ch/swiyu-generic-application-test) runs end-to-end tests using a mocked wallet.
+
 
 ## Setup and Documentation
 Check the [README](./README.md) for setup and basic usage. Browse the swiyu technical documentation for a [general introduction](https://swiyu-admin-ch.github.io/introduction/), [cookbooks](https://swiyu-admin-ch.github.io/cookbooks/), and [specifications](https://swiyu-admin-ch.github.io/specifications/).

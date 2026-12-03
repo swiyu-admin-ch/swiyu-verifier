@@ -1,20 +1,15 @@
 package ch.admin.bj.swiyu.verifier.service.trust;
 
-import ch.admin.bj.swiyu.core.trust.client.api.TrustProtocol20Api;
+import ch.admin.bj.swiyu.core.trust.client.api.Statements20Api;
 import ch.admin.bj.swiyu.core.trust.client.invoker.ApiClient;
-import ch.admin.bj.swiyu.jwtvalidator.DidJwtValidator;
-import ch.admin.bj.swiyu.jwtvalidator.UrlRestriction;
 import ch.admin.bj.swiyu.verifier.common.config.TrustRegistryProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.reactive.function.client.WebClient;
-
-import java.util.Set;
 
 /**
  * Spring configuration for the Trust Registry sidechannel API client and JWT validator.
@@ -46,13 +41,13 @@ public class TrustRegistryConfig {
     }
 
     /**
-     * Exposes the generated {@link TrustProtocol20Api} as a Spring bean.
+     * Exposes the generated {@link Statements20Api} as a Spring bean.
      *
      * @param trustRegistryApiClient the configured API client
      * @return the Trust Protocol 2.0 API facade
      */
     @Bean
-    public TrustProtocol20Api trustProtocol20Api(ApiClient trustRegistryApiClient) {
-        return new TrustProtocol20Api(trustRegistryApiClient);
+    public Statements20Api statements20Api(ApiClient trustRegistryApiClient) {
+        return new Statements20Api(trustRegistryApiClient);
     }
 }

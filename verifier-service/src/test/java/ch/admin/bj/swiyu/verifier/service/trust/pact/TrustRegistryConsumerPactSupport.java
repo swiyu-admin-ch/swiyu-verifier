@@ -1,7 +1,7 @@
 package ch.admin.bj.swiyu.verifier.service.trust.pact;
 
 import au.com.dius.pact.consumer.MockServer;
-import ch.admin.bj.swiyu.core.trust.client.api.TrustProtocol20Api;
+import ch.admin.bj.swiyu.core.trust.client.api.Statements20Api;
 import ch.admin.bj.swiyu.core.trust.client.invoker.ApiClient;
 import ch.admin.bj.swiyu.verifier.common.config.CacheProperties;
 import ch.admin.bj.swiyu.verifier.common.config.TrustRegistryProperties;
@@ -38,10 +38,10 @@ final class TrustRegistryConsumerPactSupport {
     private TrustRegistryConsumerPactSupport() {
     }
 
-    static TrustProtocol20Api buildApi(final MockServer mockServer) {
+    static Statements20Api buildApi(final MockServer mockServer) {
         final ApiClient apiClient = new ApiClient();
         apiClient.setBasePath(mockServer.getUrl());
-        return new TrustProtocol20Api(apiClient);
+        return new Statements20Api(apiClient);
     }
 
     static TrustStatementCacheService buildCacheService(final MockServer mockServer) {

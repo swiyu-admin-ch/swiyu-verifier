@@ -33,11 +33,11 @@
         </sonar.exclusions>
         <!-- dependency versions -->
         <archunit-junit5.verion>1.5.1</archunit-junit5.verion>
-        <javacrumbs.shedlock.version>7.11.0</javacrumbs.shedlock.version>
+        <javacrumbs.shedlock.version>7.12.0</javacrumbs.shedlock.version>
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
         <springdoc-openapi-starter-webmvc-ui.version>3.2.1</springdoc-openapi-starter-webmvc-ui.version>
         <spring-cloud-starter-bootstrap.version>5.1.0</spring-cloud-starter-bootstrap.version>
-        <openapi-generator-maven-plugin.version>7.27.0</openapi-generator-maven-plugin.version>
+        <openapi-generator-maven-plugin.version>7.28.0</openapi-generator-maven-plugin.version>
         <logstash-logback-encoder.version>9.0</logstash-logback-encoder.version>
         <logback.version>1.6.8</logback.version>
         <json-path.version>2.10.0</json-path.version>

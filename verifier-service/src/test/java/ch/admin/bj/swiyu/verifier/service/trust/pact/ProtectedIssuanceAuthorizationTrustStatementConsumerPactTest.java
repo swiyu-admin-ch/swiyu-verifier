@@ -1,7 +1,7 @@
 package ch.admin.bj.swiyu.verifier.service.trust.pact;
 
 import au.com.dius.pact.consumer.MockServer;
-import au.com.dius.pact.consumer.dsl.PactDslJsonBody;
+import au.com.dius.pact.consumer.dsl.PactDslJsonArray;
 import au.com.dius.pact.consumer.dsl.PactDslWithProvider;
 import au.com.dius.pact.consumer.junit5.PactConsumerTest;
 import au.com.dius.pact.consumer.junit5.PactTestFor;
@@ -31,8 +31,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @PactTestFor(providerName = PROVIDER, pactVersion = PactSpecVersion.V4)
 class ProtectedIssuanceAuthorizationTrustStatementConsumerPactTest {
 
-    private static final String PATH = "/api/v2/protected-issuance-authorization-trust-statement/";
-    private static final String QUERY = "sub=" + ISSUER_DID + "&filterActive=true";
+    private static final String PATH = "/api/v2/protected-issuance-authorization-trust-statement/latest";
+    private static final String QUERY = "sub=" + ISSUER_DID;
     private static final String ISSUER_IDENTIFIER = "issuerIdentifier";
 
     private static final String PIA_TS_ELFA_JWT =
@@ -56,7 +56,7 @@ class ProtectedIssuanceAuthorizationTrustStatementConsumerPactTest {
                 .method("GET")
                 .path(PATH)
                 .query(QUERY)
-                .matchHeader("Accept", "\\*/\\*", "*/*")
+                .matchHeader("Accept", "application/json", "application/json")
                 .willRespondWith()
                 .status(200)
                 .matchHeader("Content-Type", "^application/json(?:;\\s*charset=[^;]+)?$", "application/json")
@@ -73,7 +73,7 @@ class ProtectedIssuanceAuthorizationTrustStatementConsumerPactTest {
                 .method("GET")
                 .path(PATH)
                 .query(QUERY)
-                .matchHeader("Accept", "\\*/\\*", "*/*")
+                .matchHeader("Accept", "application/json", "application/json")
                 .willRespondWith()
                 .status(200)
                 .matchHeader("Content-Type", "^application/json(?:;\\s*charset=[^;]+)?$", "application/json")
@@ -90,7 +90,7 @@ class ProtectedIssuanceAuthorizationTrustStatementConsumerPactTest {
                 .method("GET")
                 .path(PATH)
                 .query(QUERY)
-                .matchHeader("Accept", "\\*/\\*", "*/*")
+                .matchHeader("Accept", "application/json", "application/json")
                 .willRespondWith()
                 .status(500)
                 .toPact(V4Pact.class);
@@ -99,24 +99,23 @@ class ProtectedIssuanceAuthorizationTrustStatementConsumerPactTest {
     @Test
     @PactTestFor(pactMethod = "activeProtectedIssuanceAuthorizationTrustStatements")
     void shouldDeserializeAllActiveProtectedIssuanceAuthorizationTrustStatements(final MockServer mockServer) {
-        final PagedModelString response = buildApi(mockServer)
-                .listPiaTS(ISSUER_DID, true, null, null, null)
+        final var response = buildApi(mockServer)
+                .getNewestPiaTS(ISSUER_DID, null)
                 .block();
 
         assertThat(response).isNotNull();
-        assertThat(response.getContent())
-                .containsExactlyInAnyOrder(PIA_TS_ELFA_JWT, PIA_TS_MDL_JWT);
+        assertThat(response).containsExactlyInAnyOrder(PIA_TS_ELFA_JWT, PIA_TS_MDL_JWT);
     }
 
     @Test
     @PactTestFor(pactMethod = "emptyProtectedIssuanceAuthorizationTrustStatements")
     void shouldDeserializeEmptyProtectedIssuanceAuthorizationTrustStatementList(final MockServer mockServer) {
-        final PagedModelString response = buildApi(mockServer)
-                .listPiaTS(ISSUER_DID, true, null, null, null)
+        final var response = buildApi(mockServer)
+                .getNewestPiaTS(ISSUER_DID, null)
                 .block();
 
         assertThat(response).isNotNull();
-        assertThat(response.getContent()).isEmpty();
+        assertThat(response.isEmpty());
     }
 
     @Test
@@ -124,26 +123,22 @@ class ProtectedIssuanceAuthorizationTrustStatementConsumerPactTest {
     void shouldPropagateInternalServerErrorWhenProtectedIssuanceAuthorizationTrustStatementRetrievalIsUnavailable(
             final MockServer mockServer) {
         assertThatThrownBy(() -> buildApi(mockServer)
-                .listPiaTS(ISSUER_DID, true, null, null, null)
+                .getNewestPiaTS(ISSUER_DID, null)
                 .block())
                 .isInstanceOf(WebClientResponseException.InternalServerError.class);
     }
 
-    private static PactDslJsonBody nonEmptyContentBody() {
-        final PactDslJsonBody body = new PactDslJsonBody();
-        body.array("content")
-                .stringValue(PIA_TS_ELFA_JWT)
-                .stringValue(PIA_TS_MDL_JWT)
-                .closeArray();
+    private static PactDslJsonArray nonEmptyContentBody() {
+        final PactDslJsonArray body = new PactDslJsonArray();
+        body.stringValue(PIA_TS_ELFA_JWT);
+        body.stringValue(PIA_TS_MDL_JWT);
         body.getMatchers()
-                .addRule("$.content", new MinTypeMatcher(1))
-                .addRule("$.content[*]", new RegexMatcher(COMPACT_JWT_REGEX));
+                .addRule("$", new MinTypeMatcher(1))
+                .addRule("$[*]", new RegexMatcher(COMPACT_JWT_REGEX));
         return body;
     }
 
-    private static PactDslJsonBody emptyContentBody() {
-        final PactDslJsonBody body = new PactDslJsonBody();
-        body.array("content").closeArray();
-        return body;
+    private static PactDslJsonArray emptyContentBody() {
+        return new PactDslJsonArray();
     }
 }

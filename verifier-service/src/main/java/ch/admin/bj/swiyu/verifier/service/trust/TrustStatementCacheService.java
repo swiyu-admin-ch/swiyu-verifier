@@ -1,6 +1,6 @@
 package ch.admin.bj.swiyu.verifier.service.trust;
 
-import ch.admin.bj.swiyu.core.trust.client.api.TrustProtocol20Api;
+import ch.admin.bj.swiyu.core.trust.client.api.Statements20Api;
 import ch.admin.bj.swiyu.core.trust.client.model.PagedModelString;
 import ch.admin.bj.swiyu.verifier.common.config.CacheProperties;
 import ch.admin.bj.swiyu.verifier.common.config.TrustRegistryProperties;
@@ -69,7 +69,7 @@ public class TrustStatementCacheService {
     private final static String ACTIVE_TRUST_LIST_STATEMENT = "active_trust_list_statement";
 
     private final CacheProperties cacheProperties;
-    private final TrustProtocol20Api trustProtocol20Api;
+    private final Statements20Api trustStatements20Api;
     private final TrustRegistryProperties properties;
     private final CacheMaintenanceService cacheMaintenanceService;
 
@@ -100,17 +100,17 @@ public class TrustStatementCacheService {
     /**
      * Constructs the cache service with injected API client and configuration.
      *
-     * @param trustProtocol20Api      generated API client for the trust sidechannel
+     * @param trustStatements20Api      generated API client for the trust sidechannel
      * @param properties              trust registry configuration for cache tuning
      * @param cacheMaintenanceService service for evicting related Spring-managed
      *                                caches on failures
      * @param trustStatementValidator optional allowlist/signature validator
      */
-    public TrustStatementCacheService(TrustProtocol20Api trustProtocol20Api,
+    public TrustStatementCacheService(Statements20Api trustStatements20Api,
             TrustRegistryProperties properties,
             CacheMaintenanceService cacheMaintenanceService,
             TrustStatementValidator trustStatementValidator, CacheProperties cacheProperties) {
-        this.trustProtocol20Api = trustProtocol20Api;
+        this.trustStatements20Api = trustStatements20Api;
         this.properties = properties;
         this.cacheMaintenanceService = cacheMaintenanceService;
         this.trustStatementValidator = trustStatementValidator;
@@ -262,7 +262,7 @@ public class TrustStatementCacheService {
 
     private ValidatedSingleTrustStatement fetchIdentityTrustStatement(String issuerDid) {
         try {
-            String jwt = trustProtocol20Api.getIdTS(issuerDid).block();
+            String jwt = trustStatements20Api.getIdTS(issuerDid).block();
             if (jwt == null) {
                 log.warn("No idTS trust statement found for issuer {}", issuerDid);
             }
@@ -275,7 +275,7 @@ public class TrustStatementCacheService {
 
     private ValidatedSingleTrustStatement fetchProtectedIssuanceTrustListStatement() {
         try {
-            String jwt = trustProtocol20Api.getActivePiTLS().block();
+            String jwt = trustStatements20Api.getActivePiTLS().block();
             if (jwt == null) {
                 log.warn("No active protected issuance trust list statement found");
             }
@@ -288,7 +288,7 @@ public class TrustStatementCacheService {
 
     private ValidatedSingleTrustStatement fetchNonComplianceTrustListStatement() {
         try {
-            String jwt = trustProtocol20Api.getActiveNcTLS().block();
+            String jwt = trustStatements20Api.getActiveNcTLS().block();
             if (jwt == null) {
                 log.warn("No active non-compliance statement found");
             }
@@ -315,8 +315,7 @@ public class TrustStatementCacheService {
     private List<ValidatedSingleTrustStatement> fetchProtectedVerificationAuthorizationTrustStatements(
             String verifierDid) {
         try {
-            var response = trustProtocol20Api.listPvaTS(verifierDid, true, null, null, null).block();
-            List<String> jwts = getListOfStatements(response);
+            List<String> jwts = trustStatements20Api.getNewestPvaTS(verifierDid, null).block();
             return jwts.stream()
                     .map(this::validateTrustStatement)
                     .filter(vts -> vts.valid)
@@ -329,8 +328,7 @@ public class TrustStatementCacheService {
 
     private List<ValidatedSingleTrustStatement> fetchProtectedIssuanceAuthorizationTrustStatements(String issuerDid) {
         try {
-            var response = trustProtocol20Api.listPiaTS(issuerDid, true, null, null, null).block();
-            List<String> jwts = getListOfStatements(response);
+            List<String> jwts = trustStatements20Api.getNewestPiaTS(issuerDid, null).block();
             return jwts.stream()
                     .map(this::validateTrustStatement)
                     .filter(vts -> vts.valid)
@@ -435,25 +433,6 @@ public class TrustStatementCacheService {
             }
 
         };
-    }
-
-    /**
-     * Extracts the list of JWT strings from a {@link PagedModelString}. If the
-     * supplied
-     * {@code pagedModelString} is {@code null} or its {@code content} property is
-     * {@code null},
-     * an empty immutable list is returned.
-     *
-     * @param pagedModelString the model object returned by the Trust Registry API;
-     *                         may be {@code null}
-     * @return an immutable list of JWTs contained in the model, or an empty list if
-     *         none are present
-     */
-    private List<String> getListOfStatements(PagedModelString pagedModelString) {
-        if (pagedModelString == null || pagedModelString.getContent() == null) {
-            return List.of();
-        }
-        return pagedModelString.getContent();
     }
 
     public record ValidatedSingleTrustStatement(@NonNull Optional<String> trustStatement, boolean valid, long ttl) {

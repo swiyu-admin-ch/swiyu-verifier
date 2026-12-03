@@ -1,673 +1,788 @@
 openapi: 3.1.0
 info:
-  title: Trust Registry Data Service
   description: IF-007 - APIs for the Trust Registry Data Services
-  version: 1.6.0
+  title: Trust Registry Data Service
+  version: 2.1.1-20261201132544-26dbaeb
 servers:
-  - url: https://trust-reg.trust-infra.swiyu.admin.ch
-    description: Pre-Release
-  - url: https://trust-reg.trust-infra.swiyu-int.admin.ch
-    description: Public Beta / Preview
-  - url: https://trust-reg-d.trust-infra.swiyu.admin.ch
-    description: DEV
-  - url: https://trust-reg-r.trust-infra.swiyu.admin.ch
-    description: REF
-  - url: https://trust-reg-a.trust-infra.swiyu-int.admin
-    description: INT-ABN
-  - url: https://trust-reg-a.trust-infra.swiyu.admin.ch
-    description: ABN
+  - description: Generated server url
+    url: https://trust-data-service-d.apps.p-szb-ros-shrd-npr-01.cloud.admin.ch
 tags:
-  - name: Trust Protocol 2.0
-    description: Returns Trust Statements from the datastore.
+  - description: Returns statements of the Trust Protocol 2.0 from the datastore.
+    name: Statements 2.0
+  - description: Returns VC schema entries from the datastore.
+    name: VC Schema
 paths:
-  /api/v2/verification-query-public-statement/{jti}:
+  /api/v1/vc-schema/{vcSchemaPath}:
     get:
-      tags:
-        - Trust Protocol 2.0
-      summary: >-
-        IF-007.009 - Get the Verification Query Public Statement (vqPS) for a
-        given identifier.
-      description: >-
-        Get the Verification Query Public Statement (vqPS) for a given
-        identifier.
-      operationId: getVqPS
+      description: Get vc schema by ID.
+      operationId: getVcSchema
       parameters:
-        - name: jti
-          in: path
+        - in: path
+          name: vcSchemaPath
           required: true
           schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: Returns an encoded trust statement.
-          content:
-            '*/*':
-              schema:
-                type: string
-        '400':
-          description: Bad Request
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '404':
-          description: Not Found
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '410':
-          description: Gone
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '500':
-          description: Internal Server Error
-  /api/v2/verification-query-public-statement/:
-    get:
-      tags:
-        - Trust Protocol 2.0
-      summary: IF-007.010 - List the Verification Query Public Statement (vqPS).
-      description: List the Verification Query Public Statement (vqPS).
-      operationId: listVqPS
-      parameters:
-        - name: sub
-          in: query
-          required: false
-          schema:
-            type: string
-        - name: filterActive
-          in: query
-          required: false
-          schema:
-            type: boolean
-            default: true
-        - name: page
-          in: query
-          description: Zero-based page index (0..N)
-          schema:
-            type: integer
-            default: 0
-        - name: size
-          in: query
-          description: The size of the page to be returned
-          schema:
-            type: integer
-            default: 20
-        - name: sort
-          in: query
-          description: >-
-            Sorting criteria in the format: property,(asc|desc). Default sort
-            order is ascending. Multiple sort criteria are supported.
-          schema:
-            type: array
-            items:
-              type: string
-      responses:
-        '200':
-          description: Returns a list of encoded trust statements
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/PagedModelString'
-        '400':
-          description: Bad Request
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '404':
-          description: Not Found
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '410':
-          description: Gone
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '500':
-          description: Internal Server Error
-  /api/v2/protected-verification-authorization-trust-statement/{jti}:
-    get:
-      tags:
-        - Trust Protocol 2.0
-      summary: >-
-        IF-007.011 - Get the Protected Verification Authorization Trust
-        Statement (pvaTS) for a given identifier.
-      description: >-
-        Get the Protected Verification Authorization Trust Statement (pvaTS) for
-        a given identifier.
-      operationId: getPvaTS
-      parameters:
-        - name: jti
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: Returns an encoded trust statement.
-          content:
-            '*/*':
-              schema:
-                type: string
-        '400':
-          description: Bad Request
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '404':
-          description: Not Found
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '410':
-          description: Gone
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '500':
-          description: Internal Server Error
-  /api/v2/protected-verification-authorization-trust-statement/:
-    get:
-      tags:
-        - Trust Protocol 2.0
-      summary: >-
-        IF-007.012 - List the Protected Verification Authorization Trust
-        Statement (pvaTS).
-      description: List the Protected Verification Authorization Trust Statement (pvaTS).
-      operationId: listPvaTS
-      parameters:
-        - name: sub
-          in: query
-          required: false
-          schema:
-            type: string
-        - name: filterActive
-          in: query
-          required: false
-          schema:
-            type: boolean
-            default: true
-        - name: page
-          in: query
-          description: Zero-based page index (0..N)
-          schema:
-            type: integer
-            default: 0
-        - name: size
-          in: query
-          description: The size of the page to be returned
-          schema:
-            type: integer
-            default: 20
-        - name: sort
-          in: query
-          description: >-
-            Sorting criteria in the format: property,(asc|desc). Default sort
-            order is ascending. Multiple sort criteria are supported.
-          schema:
-            type: array
-            items:
-              type: string
-      responses:
-        '200':
-          description: Returns a list of encoded trust statements
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/PagedModelString'
-        '400':
-          description: Bad Request
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '404':
-          description: Not Found
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '410':
-          description: Gone
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '500':
-          description: Internal Server Error
-  /api/v2/protected-issuance-trust-list-statement/{jti}:
-    get:
-      tags:
-        - Trust Protocol 2.0
-      summary: >-
-        IF-007.015 - Get the Protected Issuance Trust List Statement (piTLS) for
-        a given identifier.
-      description: >-
-        Get the Protected Issuance Trust List Statement (piTLS) for a given
-        identifier.
-      operationId: getPiTLS
-      parameters:
-        - name: jti
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: Returns an encoded trust statement.
-          content:
-            '*/*':
-              schema:
-                type: string
-        '400':
-          description: Bad Request
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '404':
-          description: Not Found
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '410':
-          description: Gone
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '500':
-          description: Internal Server Error
-  /api/v2/protected-issuance-trust-list-statement/:
-    get:
-      tags:
-        - Trust Protocol 2.0
-      summary: IF-007.016 - List the Protected Issuance Trust List Statement (piTLS).
-      description: List the Protected Issuance Trust List Statement (piTLS).
-      operationId: listPiTLS
-      parameters:
-        - name: sub
-          in: query
-          required: false
-          schema:
-            type: string
-        - name: filterActive
-          in: query
-          required: false
-          schema:
-            type: boolean
-            default: true
-        - name: page
-          in: query
-          description: Zero-based page index (0..N)
-          schema:
-            type: integer
-            default: 0
-        - name: size
-          in: query
-          description: The size of the page to be returned
-          schema:
-            type: integer
-            default: 20
-        - name: sort
-          in: query
-          description: >-
-            Sorting criteria in the format: property,(asc|desc). Default sort
-            order is ascending. Multiple sort criteria are supported.
-          schema:
-            type: array
-            items:
-              type: string
-      responses:
-        '200':
-          description: Returns a list of encoded trust statements
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/PagedModelString'
-        '400':
-          description: Bad Request
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '404':
-          description: Not Found
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '410':
-          description: Gone
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '500':
-          description: Internal Server Error
-  /api/v2/protected-issuance-trust-list:
-    get:
-      tags:
-        - Trust Protocol 2.0
-      summary: >-
-        IF-007.018 - Get the currently active Protected Issuance Trust List Statement (piTLS) for the ecosystem.
-      description: >-
-        Get the currently active Protected Issuance Trust List Statement (piTLS) for the ecosystem.
-      operationId: getActivePiTLS
-      responses:
-        '200':
-          description: Returns an encoded trust statement.
-          content:
-            '*/*':
-              schema:
-                type: string
-        '400':
-          description: Bad Request
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '404':
-          description: Not Found
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '410':
-          description: Gone
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '500':
-          description: Internal Server Error
-  /api/v2/protected-issuance-authorization-trust-statement/{jti}:
-    get:
-      tags:
-        - Trust Protocol 2.0
-      summary: >-
-        IF-007.013 - Get the Protected Issuance Authorization Trust Statement
-        (piaTS) for a given identifier.
-      description: >-
-        Get the Protected Issuance Authorization Trust Statement (piaTS) for a
-        given identifier.
-      operationId: getPiaTS
-      parameters:
-        - name: jti
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: Returns an encoded trust statement.
-          content:
-            '*/*':
-              schema:
-                type: string
-        '400':
-          description: Bad Request
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '404':
-          description: Not Found
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '410':
-          description: Gone
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '500':
-          description: Internal Server Error
-  /api/v2/protected-issuance-authorization-trust-statement/:
-    get:
-      tags:
-        - Trust Protocol 2.0
-      summary: >-
-        IF-007.014 - List the Protected Issuance Authorization Trust Statement
-        (piaTS).
-      description: List the Protected Issuance Authorization Trust Statement (piaTS).
-      operationId: listPiaTS
-      parameters:
-        - name: sub
-          in: query
-          required: false
-          schema:
-            type: string
-        - name: filterActive
-          in: query
-          required: false
-          schema:
-            type: boolean
-            default: true
-        - name: page
-          in: query
-          description: Zero-based page index (0..N)
-          schema:
-            type: integer
-            default: 0
-        - name: size
-          in: query
-          description: The size of the page to be returned
-          schema:
-            type: integer
-            default: 20
-        - name: sort
-          in: query
-          description: >-
-            Sorting criteria in the format: property,(asc|desc). Default sort
-            order is ascending. Multiple sort criteria are supported.
-          schema:
-            type: array
-            items:
-              type: string
-      responses:
-        '200':
-          description: Returns a list of encoded trust statements
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/PagedModelString'
-        '400':
-          description: Bad Request
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '404':
-          description: Not Found
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '410':
-          description: Gone
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '500':
-          description: Internal Server Error
-  /api/v2/non-compliance-trust-list:
-    get:
-      tags:
-        - Trust Protocol 2.0
-      summary: >-
-        IF-007.017 - Get the currently active Non-Compliance Trust List
-        Statement (ncTLS) for the ecosystem.
-      description: >-
-        Get the currently active Non-Compliance Trust List Statement (ncTLS) for
-        the ecosystem.
-      operationId: getActiveNcTLS
-      responses:
-        '200':
-          description: Returns an encoded trust statement.
-          content:
-            '*/*':
-              schema:
-                type: string
-        '400':
-          description: Bad Request
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '404':
-          description: Not Found
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '410':
-          description: Gone
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '500':
-          description: Internal Server Error
-  /api/v2/identity-trust-statement/{identifier}:
-    get:
-      tags:
-        - Trust Protocol 2.0
-      summary: >-
-        IF-007.007 - Get the Identity Trust Statement (idTS) for a given
-        identifier.
-      description: Get the Identity Trust Statement (idTS) for a given identifier.
-      operationId: getIdTS
-      parameters:
-        - name: identifier
-          in: path
-          required: true
-          schema:
+            maxLength: 2147483647
+            minLength: 2
             type: string
       responses:
-        '200':
-          description: Returns an encoded trust statement.
+        "200":
+          content:
+            application/json:
+              schema:
+                type: String
+          description: |
+            Returns a single vc schema.
+            | Representation | Spec |
+            |-|-|
+            | SD-JWT | [VC Type Metadata](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-sd-jwt-vc-09#name-sd-jwt-vc-type-metadata)|
+        "400":
           content:
             '*/*':
               schema:
-                type: string
-        '400':
+                $ref: '#/components/schemas/ApiError'
           description: Bad Request
+        "404":
           content:
             '*/*':
               schema:
                 $ref: '#/components/schemas/ApiError'
-        '404':
           description: Not Found
+        "410":
           content:
             '*/*':
               schema:
                 $ref: '#/components/schemas/ApiError'
-        '410':
           description: Gone
-          content:
-            '*/*':
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '500':
+        "500":
           description: Internal Server Error
+      summary: IF-007.005 - Get vc schema by ID.
+      tags:
+        - VC Schema
   /api/v2/identity-trust-statement/:
     get:
-      tags:
-        - Trust Protocol 2.0
-      summary: IF-007.008 - List the Identity Trust Statement (idTS).
       description: List the Identity Trust Statement (idTS).
       operationId: listIdTS
       parameters:
-        - name: sub
-          in: query
+        - in: query
+          name: sub
           required: false
           schema:
             type: string
-        - name: filterActive
-          in: query
+        - in: query
+          name: filterActive
           required: false
           schema:
-            type: boolean
             default: true
-        - name: page
+            type: boolean
+        - description: Zero-based page index (0..N)
           in: query
-          description: Zero-based page index (0..N)
+          name: page
           schema:
-            type: integer
             default: 0
-        - name: size
-          in: query
-          description: The size of the page to be returned
-          schema:
             type: integer
-            default: 20
-        - name: sort
+        - description: The size of the page to be returned
           in: query
-          description: >-
-            Sorting criteria in the format: property,(asc|desc). Default sort
-            order is ascending. Multiple sort criteria are supported.
+          name: size
           schema:
-            type: array
+            default: 20
+            type: integer
+        - description: 'Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.'
+          in: query
+          name: sort
+          schema:
             items:
               type: string
+            type: array
       responses:
-        '200':
-          description: Returns a list of encoded trust statements
+        "200":
           content:
             '*/*':
               schema:
                 $ref: '#/components/schemas/PagedModelString'
-        '400':
+          description: Returns a list of encoded trust statements
+        "400":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
           description: Bad Request
+        "404":
           content:
             '*/*':
               schema:
                 $ref: '#/components/schemas/ApiError'
-        '404':
           description: Not Found
+        "410":
           content:
             '*/*':
               schema:
                 $ref: '#/components/schemas/ApiError'
-        '410':
           description: Gone
+        "500":
+          description: Internal Server Error
+      summary: IF-007.008 - List the Identity Trust Statement (idTS).
+      tags:
+        - Statements 2.0
+  /api/v2/identity-trust-statement/{identifier}:
+    get:
+      description: Get the Identity Trust Statement (idTS) for a given identifier.
+      operationId: getIdTS
+      parameters:
+        - in: path
+          name: identifier
+          required: true
+          schema:
+            pattern: ^[A-Za-z0-9:._%-]+$
+            type: string
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+          description: Returns an encoded trust statement.
+        "400":
           content:
             '*/*':
               schema:
                 $ref: '#/components/schemas/ApiError'
-        '500':
+          description: Bad Request
+        "404":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Not Found
+        "410":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Gone
+        "500":
           description: Internal Server Error
+      summary: IF-007.007 - Get the Identity Trust Statement (idTS) for a given identifier.
+      tags:
+        - Statements 2.0
+  /api/v2/non-compliance-trust-list:
+    get:
+      description: Get the currently active Non-Compliance Trust List Statement (ncTLS) for the ecosystem.
+      operationId: getActiveNcTLS
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+          description: Returns an encoded trust statement.
+        "400":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Bad Request
+        "404":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Not Found
+        "410":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Gone
+        "500":
+          description: Internal Server Error
+      summary: IF-007.017 - Get the currently active Non-Compliance Trust List Statement (ncTLS) for the ecosystem.
+      tags:
+        - Statements 2.0
+  /api/v2/protected-issuance-authorization-trust-statement/:
+    get:
+      description: List the Protected Issuance Authorization Trust Statement (piaTS).
+      operationId: listPiaTS
+      parameters:
+        - in: query
+          name: sub
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: filterActive
+          required: false
+          schema:
+            default: true
+            type: boolean
+        - description: Zero-based page index (0..N)
+          in: query
+          name: page
+          schema:
+            default: 0
+            type: integer
+        - description: The size of the page to be returned
+          in: query
+          name: size
+          schema:
+            default: 20
+            type: integer
+        - description: 'Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.'
+          in: query
+          name: sort
+          schema:
+            items:
+              type: string
+            type: array
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/PagedModelString'
+          description: Returns a list of encoded trust statements
+        "400":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Bad Request
+        "404":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Not Found
+        "410":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Gone
+        "500":
+          description: Internal Server Error
+      summary: IF-007.014 - List the Protected Issuance Authorization Trust Statement (piaTS).
+      tags:
+        - Statements 2.0
+  /api/v2/protected-issuance-authorization-trust-statement/latest:
+    get:
+      description: Get the newest active Protected Issuance Authorization Trust Statements (piaTS) for a given subject, limited to maxStatementsPerGroup per vct and ordered by vct and descending iat.
+      operationId: getNewestPiaTS
+      parameters:
+        - in: query
+          name: sub
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: maxStatementsPerGroup
+          required: false
+          schema:
+            default: 1
+            format: int32
+            maximum: 5
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              examples:
+                newestPiaTS:
+                  description: newestPiaTS
+                  summary: The newest active piaTS per vct for one subject, with the default maxStatementsPerGroup=1
+                  value:
+                    - eyJ0eXAiOiJzd2l5dS1wcm90ZWN0ZWQtaXNzdWFuY2UtYXV0aG9yaXphdGlvbi10cnVzdC1zdGF0ZW1lbnQrand0IiwiYWxnIjoiRVMyNTYiLCJraWQiOiJkaWQ6ZXhhbXBsZTppc3N1ZXIja2V5LTEifQ.eyJpc3MiOiJkaWQ6ZXhhbXBsZTppc3N1ZXIiLCJzdWIiOiJkaWQ6ZXhhbXBsZTpzdWJqZWN0IiwiaWF0IjoxNzMxMDAwMDAwLCJuYmYiOjE3MzEwMDAwMDAsImV4cCI6MTc2MjUzNjAwMCwianRpIjoiMWYyYjZjMWUtNmYwYS00YjhlLTlmMGUtMWEyYjNjNGQ1ZTZmIiwic3RhdHVzX2xpc3QiOnsiaWR4Ijo0MiwidXJpIjoiaHR0cHM6Ly9zdGF0dXMuZXhhbXBsZS5zd2l5dS5hZG1pbi5jaC9hcGkvdjEvc3RhdHVzbGlzdC8xIn0sImNhbl9pc3N1ZSI6eyJ2Y3QiOiJ1cm46dmN0OmV4YW1wbGUiLCJyZWFzb24jZW4iOiJBdXRob3JpemVkIHRvIGlzc3VlIHRoaXMgY3JlZGVudGlhbCIsInZjdF9uYW1lI2VuIjoiRXhhbXBsZSBjcmVkZW50aWFsIn19.MEUCIQDx1y2z3A4b5C6d7E8f9G0h1I2j3K4l5M6n7O8p9Q0r1S2t3U4v5W6x7Y8z9A0b1C2d3E4f5G6h7I8j9K
+                    - eyJ0eXAiOiJzd2l5dS1wcm90ZWN0ZWQtaXNzdWFuY2UtYXV0aG9yaXphdGlvbi10cnVzdC1zdGF0ZW1lbnQrand0IiwiYWxnIjoiRVMyNTYiLCJraWQiOiJkaWQ6ZXhhbXBsZTppc3N1ZXIja2V5LTEifQ.eyJpc3MiOiJkaWQ6ZXhhbXBsZTppc3N1ZXIiLCJzdWIiOiJkaWQ6ZXhhbXBsZTpzdWJqZWN0IiwiaWF0IjoxNzMxMDAzNjAwLCJuYmYiOjE3MzEwMDM2MDAsImV4cCI6MTc2MjUzOTYwMCwianRpIjoiOWM4ZDdlNmYtNWE0Yi0zYzJkLTFlMGYtOWE4YjdjNmQ1ZTRmIiwic3RhdHVzX2xpc3QiOnsiaWR4Ijo0MywidXJpIjoiaHR0cHM6Ly9zdGF0dXMuZXhhbXBsZS5zd2l5dS5hZG1pbi5jaC9hcGkvdjEvc3RhdHVzbGlzdC8xIn0sImNhbl9pc3N1ZSI6eyJ2Y3QiOiJodHRwOi8vZXhhbXBsZS52Y3QubG9jYWwiLCJyZWFzb24jZW4iOiJBdXRob3JpemVkIHRvIGlzc3VlIHRoaXMgbG9jYWwgY3JlZGVudGlhbCIsInZjdF9uYW1lI2VuIjoiTG9jYWwgZXhhbXBsZSBjcmVkZW50aWFsIn19.MEUCIQDx1y2z3A4b5C6d7E8f9G0h1I2j3K4l5M6n7O8p9Q0r1S2t3U4v5W6x7Y8z9A0b1C2d3E4f5G6h7I8j9K
+              schema:
+                items:
+                  type: string
+                type: array
+          description: Returns a list of encoded trust statements.
+        "400":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Bad Request
+        "404":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Not Found
+        "410":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Gone
+        "500":
+          description: Internal Server Error
+      summary: Get the newest active Protected Issuance Authorization Trust Statements (piaTS) for a given subject.
+      tags:
+        - Statements 2.0
+  /api/v2/protected-issuance-authorization-trust-statement/{jti}:
+    get:
+      description: Get the Protected Issuance Authorization Trust Statement (piaTS) for a given identifier.
+      operationId: getPiaTS
+      parameters:
+        - in: path
+          name: jti
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+          description: Returns an encoded trust statement.
+        "400":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Bad Request
+        "404":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Not Found
+        "410":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Gone
+        "500":
+          description: Internal Server Error
+      summary: IF-007.013 - Get the Protected Issuance Authorization Trust Statement (piaTS) for a given identifier.
+      tags:
+        - Statements 2.0
+  /api/v2/protected-issuance-trust-list:
+    get:
+      description: Get the currently active Protected Issuance Trust List Statement (piTLS) for the ecosystem.
+      operationId: getActivePiTLS
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+          description: Returns an encoded trust statement.
+        "400":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Bad Request
+        "404":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Not Found
+        "410":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Gone
+        "500":
+          description: Internal Server Error
+      summary: IF-007.018 - Get the currently active Protected Issuance Trust List Statement (piTLS) for the ecosystem.
+      tags:
+        - Statements 2.0
+  /api/v2/protected-issuance-trust-list-statement/:
+    get:
+      description: List the Protected Issuance Trust List Statement (piTLS).
+      operationId: listPiTLS
+      parameters:
+        - in: query
+          name: sub
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: filterActive
+          required: false
+          schema:
+            default: true
+            type: boolean
+        - description: Zero-based page index (0..N)
+          in: query
+          name: page
+          schema:
+            default: 0
+            type: integer
+        - description: The size of the page to be returned
+          in: query
+          name: size
+          schema:
+            default: 20
+            type: integer
+        - description: 'Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.'
+          in: query
+          name: sort
+          schema:
+            items:
+              type: string
+            type: array
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/PagedModelString'
+          description: Returns a list of encoded trust statements
+        "400":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Bad Request
+        "404":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Not Found
+        "410":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Gone
+        "500":
+          description: Internal Server Error
+      summary: IF-007.016 - List the Protected Issuance Trust List Statement (piTLS).
+      tags:
+        - Statements 2.0
+  /api/v2/protected-issuance-trust-list-statement/{jti}:
+    get:
+      description: Get the Protected Issuance Trust List Statement (piTLS) for a given identifier.
+      operationId: getPiTLS
+      parameters:
+        - in: path
+          name: jti
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+          description: Returns an encoded trust statement.
+        "400":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Bad Request
+        "404":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Not Found
+        "410":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Gone
+        "500":
+          description: Internal Server Error
+      summary: IF-007.015 - Get the Protected Issuance Trust List Statement (piTLS) for a given identifier.
+      tags:
+        - Statements 2.0
+  /api/v2/protected-verification-authorization-trust-statement/:
+    get:
+      description: List the Protected Verification Authorization Trust Statement (pvaTS).
+      operationId: listPvaTS
+      parameters:
+        - in: query
+          name: sub
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: filterActive
+          required: false
+          schema:
+            default: true
+            type: boolean
+        - description: Zero-based page index (0..N)
+          in: query
+          name: page
+          schema:
+            default: 0
+            type: integer
+        - description: The size of the page to be returned
+          in: query
+          name: size
+          schema:
+            default: 20
+            type: integer
+        - description: 'Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.'
+          in: query
+          name: sort
+          schema:
+            items:
+              type: string
+            type: array
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/PagedModelString'
+          description: Returns a list of encoded trust statements
+        "400":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Bad Request
+        "404":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Not Found
+        "410":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Gone
+        "500":
+          description: Internal Server Error
+      summary: IF-007.012 - List the Protected Verification Authorization Trust Statement (pvaTS).
+      tags:
+        - Statements 2.0
+  /api/v2/protected-verification-authorization-trust-statement/latest:
+    get:
+      description: Get the newest active Protected Verification Authorization Trust Statements (pvaTS) for a given subject, limited to maxStatementsPerGroup per entry of the authorized_fields claim and ordered by authorized field and descending iat. A statement authorizing several fields is returned once.
+      operationId: getNewestPvaTS
+      parameters:
+        - in: query
+          name: sub
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: maxStatementsPerGroup
+          required: false
+          schema:
+            default: 1
+            format: int32
+            maximum: 5
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              examples:
+                newestPvaTS:
+                  description: newestPvaTS
+                  summary: The newest active pvaTS per authorized field for one subject, with the default maxStatementsPerGroup=1. The statement authorizes two fields and is therefore returned once
+                  value:
+                    - eyJ0eXAiOiJzd2l5dS1wcm90ZWN0ZWQtdmVyaWZpY2F0aW9uLWF1dGhvcml6YXRpb24tdHJ1c3Qtc3RhdGVtZW50K2p3dCIsImFsZyI6IkVTMjU2Iiwia2lkIjoiZGlkOmV4YW1wbGU6aXNzdWVyI2tleS0xIn0.eyJpc3MiOiJkaWQ6ZXhhbXBsZTppc3N1ZXIiLCJzdWIiOiJkaWQ6ZXhhbXBsZTpzdWJqZWN0IiwiaWF0IjoxNzMxMDAzNjAwLCJuYmYiOjE3MzEwMDM2MDAsImV4cCI6MTc2MjUzOTYwMCwianRpIjoiNWIxZDljM2EtMmU0Zi00YTZiLThjMGQtN2UxZjJhM2I0YzVkIiwic3RhdHVzX2xpc3QiOnsiaWR4Ijo0NCwidXJpIjoiaHR0cHM6Ly9zdGF0dXMuZXhhbXBsZS5zd2l5dS5hZG1pbi5jaC9hcGkvdjEvc3RhdHVzbGlzdC8xIn0sImF1dGhvcml6ZWRfZmllbGRzIjpbInBlcnNvbmFsX2FkbWluaXN0cmF0aXZlX251bWJlciIsImdpdmVuX25hbWUiXX0.MEQCIB9x8y7Z6w5V4u3T2s1R0q9P8o7N6m5L4k3J2i1H0g9F8e7D6c5B4a3Z2y1X0w9V8u7T6s5R4q3P2o1N0m9L8k7J6i5H
+              schema:
+                items:
+                  type: string
+                type: array
+          description: Returns a list of encoded trust statements.
+        "400":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Bad Request
+        "404":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Not Found
+        "410":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Gone
+        "500":
+          description: Internal Server Error
+      summary: Get the newest active Protected Verification Authorization Trust Statements (pvaTS) for a given subject.
+      tags:
+        - Statements 2.0
+  /api/v2/protected-verification-authorization-trust-statement/{jti}:
+    get:
+      description: Get the Protected Verification Authorization Trust Statement (pvaTS) for a given identifier.
+      operationId: getPvaTS
+      parameters:
+        - in: path
+          name: jti
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+          description: Returns an encoded trust statement.
+        "400":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Bad Request
+        "404":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Not Found
+        "410":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Gone
+        "500":
+          description: Internal Server Error
+      summary: IF-007.011 - Get the Protected Verification Authorization Trust Statement (pvaTS) for a given identifier.
+      tags:
+        - Statements 2.0
+  /api/v2/verification-query-public-statement/:
+    get:
+      description: List the Verification Query Public Statement (vqPS).
+      operationId: listVqPS
+      parameters:
+        - in: query
+          name: sub
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: filterActive
+          required: false
+          schema:
+            default: true
+            type: boolean
+        - description: Zero-based page index (0..N)
+          in: query
+          name: page
+          schema:
+            default: 0
+            type: integer
+        - description: The size of the page to be returned
+          in: query
+          name: size
+          schema:
+            default: 20
+            type: integer
+        - description: 'Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.'
+          in: query
+          name: sort
+          schema:
+            items:
+              type: string
+            type: array
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/PagedModelString'
+          description: Returns a list of encoded trust statements
+        "400":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Bad Request
+        "404":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Not Found
+        "410":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Gone
+        "500":
+          description: Internal Server Error
+      summary: IF-007.010 - List the Verification Query Public Statement (vqPS).
+      tags:
+        - Statements 2.0
+  /api/v2/verification-query-public-statement/{jti}:
+    get:
+      description: Get the Verification Query Public Statement (vqPS) for a given identifier.
+      operationId: getVqPS
+      parameters:
+        - in: path
+          name: jti
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: string
+          description: Returns an encoded trust statement.
+        "400":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Bad Request
+        "404":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Not Found
+        "410":
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ApiError'
+          description: Gone
+        "500":
+          description: Internal Server Error
+      summary: IF-007.009 - Get the Verification Query Public Statement (vqPS) for a given identifier.
+      tags:
+        - Statements 2.0
 components:
   schemas:
     ApiError:
-      type: object
       properties:
-        status:
+        message:
           type: string
+        status:
           enum:
             - 100 CONTINUE
             - 101 SWITCHING_PROTOCOLS
             - 102 PROCESSING
             - 103 EARLY_HINTS
-            - 103 CHECKPOINT
             - 200 OK
             - 201 CREATED
             - 202 ACCEPTED
@@ -681,10 +796,8 @@ components:
             - 300 MULTIPLE_CHOICES
             - 301 MOVED_PERMANENTLY
             - 302 FOUND
-            - 302 MOVED_TEMPORARILY
             - 303 SEE_OTHER
             - 304 NOT_MODIFIED
-            - 305 USE_PROXY
             - 307 TEMPORARY_REDIRECT
             - 308 PERMANENT_REDIRECT
             - 400 BAD_REQUEST
@@ -700,17 +813,15 @@ components:
             - 410 GONE
             - 411 LENGTH_REQUIRED
             - 412 PRECONDITION_FAILED
+            - 413 CONTENT_TOO_LARGE
             - 413 PAYLOAD_TOO_LARGE
-            - 413 REQUEST_ENTITY_TOO_LARGE
             - 414 URI_TOO_LONG
-            - 414 REQUEST_URI_TOO_LONG
             - 415 UNSUPPORTED_MEDIA_TYPE
             - 416 REQUESTED_RANGE_NOT_SATISFIABLE
             - 417 EXPECTATION_FAILED
             - 418 I_AM_A_TEAPOT
-            - 419 INSUFFICIENT_SPACE_ON_RESOURCE
-            - 420 METHOD_FAILURE
-            - 421 DESTINATION_LOCKED
+            - 421 MISDIRECTED_REQUEST
+            - 422 UNPROCESSABLE_CONTENT
             - 422 UNPROCESSABLE_ENTITY
             - 423 LOCKED
             - 424 FAILED_DEPENDENCY
@@ -732,29 +843,41 @@ components:
             - 509 BANDWIDTH_LIMIT_EXCEEDED
             - 510 NOT_EXTENDED
             - 511 NETWORK_AUTHENTICATION_REQUIRED
-        message:
           type: string
+      type: object
     PageMetadata:
-      type: object
       properties:
-        size:
-          type: integer
-          format: int64
         number:
-          type: integer
           format: int64
+          type: integer
+        size:
+          format: int64
+          type: integer
         totalElements:
-          type: integer
           format: int64
+          type: integer
         totalPages:
-          type: integer
           format: int64
-    PagedModelString:
+          type: integer
+      required:
+        - number
+        - size
+        - totalElements
+        - totalPages
       type: object
+    PagedModelString:
       properties:
         content:
-          type: array
           items:
             type: string
+          type: array
         page:
           $ref: '#/components/schemas/PageMetadata'
+      required:
+        - content
+        - page
+      type: object
+  securitySchemes:
+    prometheus:
+      scheme: basic
+      type: http

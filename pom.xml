@@ -57,7 +57,7 @@
         </sonar.coverage.exclusions>
 
         <editorconfig-maven-plugin.version>0.2.0</editorconfig-maven-plugin.version>
-        <nimbus-jose-jwt.version>10.10</nimbus-jose-jwt.version>
+        <nimbus-jose-jwt.version>10.11</nimbus-jose-jwt.version>
         <kotlin-stdlib.version>2.4.21</kotlin-stdlib.version>
         <jna.version>5.19.1</jna.version>
         <sd-jwt.version>1.11</sd-jwt.version>

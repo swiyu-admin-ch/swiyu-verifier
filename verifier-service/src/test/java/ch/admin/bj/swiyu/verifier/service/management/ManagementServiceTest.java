@@ -20,6 +20,7 @@ import com.nimbusds.jose.crypto.ECDHDecrypter;
 import com.nimbusds.jose.crypto.ECDHEncrypter;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.util.JSONObjectUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -119,6 +120,47 @@ class ManagementServiceTest {
             managementMapper.when(() -> ManagementMapper.toManagementResponseDto(any(Management.class), any()))
                     .thenReturn(mock(ch.admin.bj.swiyu.verifier.dto.management.ManagementResponseDto.class));
             dcqlMapper.when(() -> DcqlMapper.toDcqlQuery(any(DcqlQueryDto.class))).thenReturn(dcqlQuery);
+
+            service.createVerificationManagement(requestDto);
+        }
+
+        verify(repository).save(managementCaptor.capture());
+        assertThat(managementCaptor.getValue().getVqpsJti()).isEqualTo(jti);
+    }
+
+    @Test
+    void createVerificationManagement_withPublishedVqpsContainingNumbers_persistsJti() throws Exception {
+        UUID jti = UUID.randomUUID();
+        // DCQL allows numbers: array indices in claim paths and numeric claim values
+        String dcqlJson = """
+                {"credentials":[{"id":"c1","format":"dc+sd-jwt","meta":{"vct_values":["vct"]},
+                  "claims":[{"path":["nationalities",0]},{"path":["age"],"values":[18]}]}]}""";
+        var dcqlQueryDto = ManagementMapper.OBJECT_MAPPER.readValue(dcqlJson, DcqlQueryDto.class);
+        // Parsed like the vqPS JWT claims (Nimbus yields Long for JSON numbers)
+        var publishedQuery = JSONObjectUtils.parse(dcqlJson);
+        var requestDto = createRequestDto(ResponseModeTypeDto.DIRECT_POST, dcqlQueryDto, jti);
+        var statementCache = mock(TrustStatementCacheService.class);
+        when(applicationProperties.getClientId()).thenReturn("did:webvh:example.com:verifier");
+        when(applicationProperties.getVerificationTTL()).thenReturn(300);
+        when(statementCache.getVerificationQueryPublicStatement(
+                eq(jti), eq("did:webvh:example.com:verifier"), any()))
+                .thenReturn(Optional.of(new TrustStatementCacheService.ValidatedVqps(
+                        "jwt",
+                        "com.example.age",
+                        java.util.Map.of("type", "DCQL", "scope", "com.example.age", "query", publishedQuery))));
+        service = new ManagementService(
+                applicationProperties,
+                new ManagementTransactionalService(repository, applicationProperties),
+                Optional.empty(),
+                Optional.of(statementCache));
+
+        var managementCaptor = ArgumentCaptor.forClass(Management.class);
+        when(repository.save(any(Management.class))).thenReturn(mock(Management.class));
+        try (MockedStatic<ManagementMapper> managementMapper = mockStatic(ManagementMapper.class);
+             MockedStatic<DcqlMapper> dcqlMapper = mockStatic(DcqlMapper.class)) {
+            managementMapper.when(() -> ManagementMapper.toManagementResponseDto(any(Management.class), any()))
+                    .thenReturn(mock(ch.admin.bj.swiyu.verifier.dto.management.ManagementResponseDto.class));
+            dcqlMapper.when(() -> DcqlMapper.toDcqlQuery(any(DcqlQueryDto.class))).thenReturn(mock(DcqlQuery.class));
 
             service.createVerificationManagement(requestDto);
         }

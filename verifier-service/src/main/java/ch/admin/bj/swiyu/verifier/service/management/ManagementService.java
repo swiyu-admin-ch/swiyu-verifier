@@ -14,6 +14,7 @@ import ch.admin.bj.swiyu.verifier.dto.management.ConfigurationOverrideDto;
 import ch.admin.bj.swiyu.verifier.dto.management.CreateVerificationManagementDto;
 import ch.admin.bj.swiyu.verifier.dto.management.ManagementResponseDto;
 import ch.admin.bj.swiyu.verifier.dto.management.ResponseModeTypeDto;
+import ch.admin.bj.swiyu.verifier.dto.management.dcql.DcqlQueryDto;
 import ch.admin.bj.swiyu.verifier.service.trust.TrustStatementCacheService;
 import ch.admin.bj.swiyu.verifier.service.vqps.VqpsRegistrationService;
 import com.nimbusds.jose.JOSEException;
@@ -25,10 +26,10 @@ import jakarta.annotation.Nullable;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -131,8 +132,7 @@ public class ManagementService {
             var statement = statementCache.getVerificationQueryPublicStatement(vqpsJti, verifierDid, requiredValidUntil)
                     .orElseThrow(() -> new IllegalArgumentException("No valid published vqPS found for JTI " + vqpsJti));
             Object publishedDcqlQuery = statement.request().get("query");
-            Map<?, ?> requestedDcqlQuery = ManagementMapper.OBJECT_MAPPER.convertValue(request.dcqlQuery(), Map.class);
-            if (!Objects.equals(publishedDcqlQuery, requestedDcqlQuery)) {
+            if (!isSameDcqlQuery(publishedDcqlQuery, request.dcqlQuery())) {
                 throw new IllegalArgumentException("The published vqPS DCQL query does not match dcql_query");
             }
             log.info("Using pre-published vqPS for scope={}", statement.scope());
@@ -148,6 +148,25 @@ public class ManagementService {
         );
         log.info("Created pending verification for id: {}", management.getId());
         return toManagementResponseDto(management, applicationProperties);
+    }
+
+    /**
+     * Compares the published and requested DCQL queries after parsing both from JSON with the same
+     * mapper. Comparing the raw structures fails for numbers (e.g. array indices in claim paths),
+     * since the vqPS claims are parsed by Nimbus as {@code Long} while Jackson binds {@code Integer}.
+     */
+    private static boolean isSameDcqlQuery(Object publishedDcqlQuery, DcqlQueryDto requestedDcqlQuery) {
+        try {
+            return Objects.equals(toNormalizedDcqlQuery(publishedDcqlQuery), toNormalizedDcqlQuery(requestedDcqlQuery));
+        } catch (JacksonException e) {
+            log.info("Published vqPS DCQL query cannot be mapped to a DCQL query: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    private static DcqlQueryDto toNormalizedDcqlQuery(Object dcqlQuery) {
+        var mapper = ManagementMapper.OBJECT_MAPPER;
+        return mapper.readValue(mapper.writeValueAsString(dcqlQuery), DcqlQueryDto.class);
     }
 
 

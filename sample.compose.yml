@@ -19,6 +19,9 @@ services:
         target: /verifier_metadata.json
     ports:
       - "8083:8080"
+    depends_on:
+      verifier_postgres:
+        condition: service_healthy
     environment:
       EXTERNAL_URL: ${EXTERNAL_URL}
       OPENID_CLIENT_METADATA_FILE: file:/verifier_metadata.json

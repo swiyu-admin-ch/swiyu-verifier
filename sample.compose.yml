@@ -25,6 +25,7 @@ services:
       VERIFIER_DID: ${VERIFIER_DID}
       DID_VERIFICATION_METHOD: ${DID_VERIFICATION_METHOD}
       SIGNING_KEY: ${SIGNING_KEY}
+      DEEPLINK_SCHEMA: ${DEEPLINK_SCHEMA}
 
       # Persistence
       POSTGRES_USER: "verifier_user"

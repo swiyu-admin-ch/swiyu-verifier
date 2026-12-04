@@ -15,13 +15,13 @@ services:
   verifier-service:
     image: ghcr.io/swiyu-admin-ch/swiyu-verifier:5.1.2
     configs:
-      - source: verifier_metadata
-        target: /verifier_metadata.json
+      - source: openid_client_metadata_sample
+        target: /openid_client_metadata_sample.json
     ports:
       - "8083:8080"
     environment:
       EXTERNAL_URL: ${EXTERNAL_URL}
-      OPENID_CLIENT_METADATA_FILE: file:/verifier_metadata.json
+      OPENID_CLIENT_METADATA_FILE: file:/openid_client_metadata_sample.json
       VERIFIER_DID: ${VERIFIER_DID}
       DID_VERIFICATION_METHOD: ${DID_VERIFICATION_METHOD}
       SIGNING_KEY: ${SIGNING_KEY}
@@ -33,7 +33,7 @@ services:
       POSTGRES_JDBC: "jdbc:postgresql://verifier_postgres:5432/verifier_db"
 
 configs:
-  verifier_metadata:
+  openid_client_metadata_sample:
     # Verifier logo configuration guide: https://swiyu-admin-ch.github.io/cookbooks/vc-visual-presentation-oca/#verifier-logo
     content: |
       {

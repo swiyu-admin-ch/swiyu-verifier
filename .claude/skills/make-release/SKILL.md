@@ -1,8 +1,8 @@
 ---
 name: make-release
-description: Guides the release process for swiyu-verifier. Generates a Keep-a-Changelog changelog from git commits, bumps the Maven versions, commits/pushes, and outputs the GitHub release and Confluence/Jira checklists. Use when the user says "Start a Release" or asks to create a new release or changelog.
+description: Guides the release process for swiyu-verifier. Generates a Keep-a-Changelog changelog from git commits, bumps the project versions (Maven poms, sample.compose.yml, bootstrap.yml), commits/pushes, and outputs the GitHub release and Confluence/Jira checklists. Use when the user says "Start a Release" or asks to create a new release or changelog.
 disable-model-invocation: true
-allowed-tools: Bash(git log:*), Bash(git status:*), Bash(git branch:*), Bash(git diff:*), Read, Grep, Glob
+allowed-tools: Bash(git log:*), Bash(git status:*), Bash(git branch:*), Bash(git diff:*), Read, Edit, Grep, Glob
 ---
 
 # Make Release
@@ -39,16 +39,39 @@ Strict rules:
 - Markdown in "Keep a Changelog" style.
 - Only user-facing changes; omit refactoring, documentation and merge commits unless they affect functionality.
 
-## Step 5: Update pom.xml
+## Step 5: Update pom.xml, sample.compose.yml and bootstrap.yml
 
-Directly after the changelog: show the XML snippets for the `<version>` tags of `swiyu-verifier-parent` and
-`swiyu-verifier-service` with the new version. Additionally suggest as an alternative:
+All version references below must be set to the release version `[VERSION]` (e.g. `5.1.0`, without a `-SNAPSHOT`
+suffix), exactly as in previous release commits.
 
-```bash
-mvn versions:set -DnewVersion=[VERSION]
-```
+1. **pom.xml:** show the XML snippets for the `<version>` tags of `swiyu-verifier-parent` and
+   `swiyu-verifier-service` with the new version. Additionally suggest as an alternative:
 
-Only modify the pom.xml files after the user has confirmed.
+   ```bash
+   mvn versions:set -DnewVersion=[VERSION]
+   ```
+
+2. **sample.compose.yml:** set the verifier service image tag to the release version instead of `latest` (or an
+   older pinned version), so the sample setup pins a release instead of floating:
+
+   ```yaml
+   verifier-service:
+     image: ghcr.io/swiyu-admin-ch/swiyu-verifier:[VERSION]
+   ```
+
+   Use the bare version (`5.1.0`) without a leading `v`, matching the Git tag and the GHCR tag produced by
+   `docker-builder.yml`.
+
+3. **verifier-application/src/main/resources/bootstrap.yml:** add or update `spring.application.version`:
+
+   ```yaml
+   spring:
+     application:
+       name: swiyu-verifier-service
+       version: [VERSION]
+   ```
+
+Show all diffs and only modify these files after the user has confirmed.
 
 ## Step 6: Update SECURITY.md, EXPERIMENTAL.md and README comments
 
@@ -106,7 +129,9 @@ git commit -am "chore(release): bump version to [VERSION]"
 git push
 ```
 
-Do not add any other untracked files (e.g. `.claude/`, `review.txt`).
+Do not add any other untracked files (e.g. `.claude/`, `review.txt`). The files changed in Step 5 (`pom.xml`,
+`verifier-service/pom.xml`, `verifier-application/pom.xml`, `sample.compose.yml`, `bootstrap.yml`) and Step 6 are
+tracked, so `git commit -am` already includes them.
 
 ## Step 9: GitHub release
 

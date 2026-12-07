@@ -1,7 +1,7 @@
 package ch.admin.bj.swiyu.verifier.service.trust.pact;
 
 import au.com.dius.pact.consumer.MockServer;
-import au.com.dius.pact.consumer.dsl.PactDslJsonBody;
+import au.com.dius.pact.consumer.dsl.PactDslJsonArray;
 import au.com.dius.pact.consumer.dsl.PactDslWithProvider;
 import au.com.dius.pact.consumer.junit5.PactConsumerTest;
 import au.com.dius.pact.consumer.junit5.PactTestFor;
@@ -28,8 +28,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @PactTestFor(providerName = PROVIDER, pactVersion = PactSpecVersion.V4)
 class ProtectedVerificationAuthorizationTrustStatementConsumerPactTest {
 
-    private static final String PATH = "/api/v2/protected-verification-authorization-trust-statement/";
-    private static final String QUERY = "sub=" + VERIFIER_DID + "&filterActive=true";
+    private static final String PATH = "/api/v2/protected-verification-authorization-trust-statement/latest";
+    private static final String QUERY = "sub=" + VERIFIER_DID;
     private static final String VERIFIER_IDENTIFIER = "verifierIdentifier";
 
     private static final String PVA_TS_FIRST_NAME_JWT =
@@ -55,7 +55,7 @@ class ProtectedVerificationAuthorizationTrustStatementConsumerPactTest {
                 .method("GET")
                 .path(PATH)
                 .query(QUERY)
-                .matchHeader("Accept", "\\*/\\*", "*/*")
+                .matchHeader("Accept", "application/json", "application/json")
                 .willRespondWith()
                 .status(200)
                 .matchHeader("Content-Type", "^application/json(?:;\\s*charset=[^;]+)?$", "application/json")
@@ -72,7 +72,7 @@ class ProtectedVerificationAuthorizationTrustStatementConsumerPactTest {
                 .method("GET")
                 .path(PATH)
                 .query(QUERY)
-                .matchHeader("Accept", "\\*/\\*", "*/*")
+                .matchHeader("Accept", "application/json", "application/json")
                 .willRespondWith()
                 .status(200)
                 .matchHeader("Content-Type", "^application/json(?:;\\s*charset=[^;]+)?$", "application/json")
@@ -90,7 +90,7 @@ class ProtectedVerificationAuthorizationTrustStatementConsumerPactTest {
                 .method("GET")
                 .path(PATH)
                 .query(QUERY)
-                .matchHeader("Accept", "\\*/\\*", "*/*")
+                .matchHeader("Accept", "application/json", "application/json")
                 .willRespondWith()
                 .status(500)
                 .toPact(V4Pact.class);
@@ -124,21 +124,17 @@ class ProtectedVerificationAuthorizationTrustStatementConsumerPactTest {
                 .isEmpty();
     }
 
-    private static PactDslJsonBody nonEmptyContentBody() {
-        final PactDslJsonBody body = new PactDslJsonBody();
-        body.array("content")
-                .stringValue(PVA_TS_FIRST_NAME_JWT)
-                .stringValue(PVA_TS_PERSONAL_ADMINISTRATIVE_NUMBER_JWT)
-                .closeArray();
+    private static PactDslJsonArray nonEmptyContentBody() {
+        final PactDslJsonArray body = new PactDslJsonArray();
+        body.stringValue(PVA_TS_FIRST_NAME_JWT);
+        body.stringValue(PVA_TS_PERSONAL_ADMINISTRATIVE_NUMBER_JWT);
         body.getMatchers()
-                .addRule("$.content", new MinTypeMatcher(1))
-                .addRule("$.content[*]", new RegexMatcher(COMPACT_JWT_REGEX));
+                .addRule("$", new MinTypeMatcher(1))
+                .addRule("$[*]", new RegexMatcher(COMPACT_JWT_REGEX));
         return body;
     }
 
-    private static PactDslJsonBody emptyContentBody() {
-        final PactDslJsonBody body = new PactDslJsonBody();
-        body.array("content").closeArray();
-        return body;
+    private static PactDslJsonArray emptyContentBody() {
+        return new PactDslJsonArray();
     }
 }

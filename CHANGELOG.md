@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   contain valid `did:tdw` or `did:webvh` DIDs, e.g. `did:webvh:<scid>:www.example.com` `(#1606)`
 - DCQL credential query `meta` now rejects the unsupported fields `type_values` and `doctype_value` with
   HTTP 400 instead of accepting them silently; only `vct_values` for the SD-JWT VC format is supported `(#1606)`
+- Update Trust Protocol API, fixing issues with pagination `(#1604)`
 
 ## Deprecated
 - `accepted_issuer_dids` is deprecated and marked to be removed in favour of the DCQL `trusted_authorities` of the credential queries.

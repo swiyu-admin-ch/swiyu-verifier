@@ -1,7 +1,6 @@
 package ch.admin.bj.swiyu.verifier.service.trust;
 
-import ch.admin.bj.swiyu.core.trust.client.api.TrustProtocol20Api;
-import ch.admin.bj.swiyu.core.trust.client.model.PagedModelString;
+import ch.admin.bj.swiyu.core.trust.client.api.Statements20Api;
 import ch.admin.bj.swiyu.verifier.common.config.CacheProperties;
 import ch.admin.bj.swiyu.verifier.common.config.TrustRegistryProperties;
 import ch.admin.bj.swiyu.verifier.service.trust.TrustStatementValidator.TrustStatementValidationResult;
@@ -26,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 
 /**
@@ -37,13 +37,13 @@ class TrustStatementCacheServiceTest {
     private static final String VERIFIER_DID = "did:webvh:example.com:verifier";
     private static final byte[] HMAC_SECRET = new byte[32]; // all-zeros, sufficient for test JWTs
 
-    private TrustProtocol20Api trustProtocol20Api;
+    private Statements20Api trustProtocol20Api;
     private TrustStatementCacheService cacheService;
     private TrustStatementValidator statementValidator;
 
     @BeforeEach
     void setUp() {
-        trustProtocol20Api = mock(TrustProtocol20Api.class);
+        trustProtocol20Api = mock(Statements20Api.class);
         CacheMaintenanceService cacheMaintenanceService = mock(CacheMaintenanceService.class);
         CacheProperties cacheProperties = new CacheProperties();
         cacheProperties.setRequestBackoffSeconds(10);
@@ -113,10 +113,8 @@ class TrustStatementCacheServiceTest {
         String jwt1 = buildJwt(List.of("personal_administrative_number"), Instant.now().plusSeconds(3600));
         String jwt2 = buildJwt(List.of("birth_date"), Instant.now().plusSeconds(3600));
 
-        var page = mock(PagedModelString.class);
-        when(page.getContent()).thenReturn(List.of(jwt1, jwt2));
-        when(trustProtocol20Api.listPvaTS(eq(VERIFIER_DID), eq(true), any(), any(), any()))
-                .thenReturn(Mono.just(page));
+        when(trustProtocol20Api.getNewestPvaTS(eq(VERIFIER_DID), isNull()))
+                .thenReturn(Mono.just(List.of(jwt1, jwt2)));
 
         List<String> result = cacheService.getProtectedVerificationAuthorizationTrustStatements(VERIFIER_DID);
 
@@ -127,11 +125,9 @@ class TrustStatementCacheServiceTest {
     }
 
     @Test
-    void getProtectedVerificationAuthorizationTrustStatements_whenApiReturnsEmpty_thenEmptyListReturned() {
-        var page = mock(PagedModelString.class);
-        when(page.getContent()).thenReturn(List.of());
-        when(trustProtocol20Api.listPvaTS(eq(VERIFIER_DID), eq(true), any(), any(), any()))
-                .thenReturn(Mono.just(page));
+    void getProtectedVerificationAuthorizationTrustStatements_whenApiReturnsEmpty_thenEmptyListReturned() throws Exception {
+        when(trustProtocol20Api.getNewestPvaTS(eq(VERIFIER_DID), isNull()))
+                .thenReturn(Mono.just(List.of()));
 
         List<String> result = cacheService.getProtectedVerificationAuthorizationTrustStatements(VERIFIER_DID);
 
@@ -142,8 +138,8 @@ class TrustStatementCacheServiceTest {
     }
 
     @Test
-    void getProtectedVerificationAuthorizationTrustStatements_whenApiThrows_thenEmptyListReturned() {
-        when(trustProtocol20Api.listPvaTS(any(), any(), any(), any(), any()))
+    void getProtectedVerificationAuthorizationTrustStatements_whenApiThrows_thenEmptyListReturned() throws Exception {
+        when(trustProtocol20Api.getNewestPvaTS(any(), any()))
                 .thenReturn(Mono.error(new RuntimeException("connection refused")));
 
         List<String> result = cacheService.getProtectedVerificationAuthorizationTrustStatements(VERIFIER_DID);
@@ -157,24 +153,20 @@ class TrustStatementCacheServiceTest {
     @Test
     void getProtectedVerificationAuthorizationTrustStatements_whenCalledTwice_thenApiCalledOnce() throws Exception {
         String jwt = buildJwt(List.of("birth_date"), Instant.now().plusSeconds(3600));
-        var page = mock(PagedModelString.class);
-        when(page.getContent()).thenReturn(List.of(jwt));
-        when(trustProtocol20Api.listPvaTS(eq(VERIFIER_DID), eq(true), any(), any(), any()))
-                .thenReturn(Mono.just(page));
+        when(trustProtocol20Api.getNewestPvaTS(eq(VERIFIER_DID), isNull()))
+                .thenReturn(Mono.just(List.of(jwt)));
 
         cacheService.getProtectedVerificationAuthorizationTrustStatements(VERIFIER_DID);
         cacheService.getProtectedVerificationAuthorizationTrustStatements(VERIFIER_DID);
 
-        verify(trustProtocol20Api, times(1)).listPvaTS(eq(VERIFIER_DID), eq(true), any(), any(), any());
+        verify(trustProtocol20Api, times(1)).getNewestPvaTS(eq(VERIFIER_DID), isNull());
     }
 
     @Test
     void invalidateAllTrustStatements_whenCalled_thenSubsequentFetchHitsApi() throws Exception {
         String jwt = buildJwt(List.of("birth_date"), Instant.now().plusSeconds(3600));
-        var page = mock(PagedModelString.class);
-        when(page.getContent()).thenReturn(List.of(jwt));
-        when(trustProtocol20Api.listPvaTS(eq(VERIFIER_DID), eq(true), any(), any(), any()))
-                .thenReturn(Mono.just(page));
+        when(trustProtocol20Api.getNewestPvaTS(eq(VERIFIER_DID), isNull()))
+                .thenReturn(Mono.just(List.of(jwt)));
 
         cacheService.getProtectedVerificationAuthorizationTrustStatements(VERIFIER_DID);
         assertThat(cacheService.getPvaTsCache().estimatedSize()).as("Cache should have 1 entry").isEqualTo(1);
@@ -183,7 +175,7 @@ class TrustStatementCacheServiceTest {
         cacheService.getProtectedVerificationAuthorizationTrustStatements(VERIFIER_DID);
         assertThat(cacheService.getPvaTsCache().estimatedSize()).as("Cache should have again 1 entry").isEqualTo(1);
 
-        verify(trustProtocol20Api, times(2)).listPvaTS(eq(VERIFIER_DID), eq(true), any(), any(), any());
+        verify(trustProtocol20Api, times(2)).getNewestPvaTS(eq(VERIFIER_DID), isNull());
     }
 
     /**
@@ -198,22 +190,18 @@ class TrustStatementCacheServiceTest {
      * @throws Exception if JWT building or mocking fails (should not happen in this test)
      */
    @Test
-    void getAllIssuanceStatementsFor_whenAllProvided_thenSuccess() {
+    void getAllIssuanceStatementsFor_whenAllProvided_thenSuccess() throws Exception {
         // --- arrange ---------------------------------------------------------
         String idTsJwt   = "idTS-jwt";
         String piTlsJwt  = "piTLS-jwt";
         String ncTlsJwt  = "ncTLS-jwt";
 
-        // mock the paged response for the PIA‑TS endpoint
-        PagedModelString piaTsPage = mock(PagedModelString.class);
-        when(piaTsPage.getContent()).thenReturn(List.of("piaTS-1", "piaTS-2"));
-
         // stub the four API calls used by getAllIssuanceStatementsFor
         when(trustProtocol20Api.getIdTS(anyString())).thenReturn(Mono.just(idTsJwt));
         when(trustProtocol20Api.getActivePiTLS()).thenReturn(Mono.just(piTlsJwt));
         when(trustProtocol20Api.getActiveNcTLS()).thenReturn(Mono.just(ncTlsJwt));
-        when(trustProtocol20Api.listPiaTS(eq(VERIFIER_DID), eq(true), any(), any(), any()))
-                .thenReturn(Mono.just(piaTsPage));
+        when(trustProtocol20Api.getNewestPiaTS(eq(VERIFIER_DID), isNull()))
+                .thenReturn(Mono.just(List.of("piaTS-1", "piaTS-2")));
 
         // --- act -------------------------------------------------------------
         List<String> statements = cacheService.getAllIssuanceStatementsFor(VERIFIER_DID);
@@ -228,7 +216,7 @@ class TrustStatementCacheServiceTest {
         verify(trustProtocol20Api, times(1)).getIdTS(eq(VERIFIER_DID));
         verify(trustProtocol20Api, times(1)).getActivePiTLS();
         verify(trustProtocol20Api, times(1)).getActiveNcTLS();
-        verify(trustProtocol20Api, times(1)).listPiaTS(eq(VERIFIER_DID), eq(true), any(), any(), any());
+        verify(trustProtocol20Api, times(1)).getNewestPiaTS(eq(VERIFIER_DID), isNull());
     }
     // --- helpers ---
 

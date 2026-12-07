@@ -7,11 +7,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.multipart.MultipartException;
 
 import java.io.IOException;
@@ -33,47 +36,55 @@ class DefaultExceptionHandlerTest {
         handler = new DefaultExceptionHandler();
     }
 
-    @Test
-    void handleMethodArgumentNotValid_shouldReturnBadRequestResponse() {
+    @ParameterizedTest
+    @ValueSource(strings = {"application/json", "application/oauth-authz-req+jwt", "application/oauth-authz-req+jwt, application/json"})
+    void handleMethodArgumentNotValid_shouldReturnBadRequestResponse(String acceptHeader) {
         var errorMessage = "Bad request.. this is not possible";
         IllegalArgumentException ex = new IllegalArgumentException(errorMessage);
 
-        ResponseEntity<Object> response = handler.handleIllegalArgumentException(ex);
+        ResponseEntity<Object> response = handler.handleIllegalArgumentException(ex, mockWebRequest(acceptHeader));
 
         // Then
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        if (acceptHeader.contains("json")) {
+            var apiErrorDto = (ApiErrorDto) response.getBody();
 
-        var apiErrorDto = (ApiErrorDto) response.getBody();
-
-        assertNotNull(response.getBody());
-        assertEquals(errorMessage, apiErrorDto.getErrorDescription());
+            assertNotNull(response.getBody());
+            assertEquals(errorMessage, apiErrorDto.getErrorDescription());
+        }
     }
 
-    @Test
-    void handleIllegalArgumentExceptionNoMessage_shouldReturnBadRequestResponse() {
+    @ParameterizedTest
+    @ValueSource(strings = {"application/json", "application/oauth-authz-req+jwt", "application/oauth-authz-req+jwt, application/json"})
+    void handleIllegalArgumentExceptionNoMessage_shouldReturnBadRequestResponse(String acceptHeader) {
         IllegalArgumentException ex = new IllegalArgumentException();
 
-        ResponseEntity<Object> response = handler.handleIllegalArgumentException(ex);
+        ResponseEntity<Object> response = handler.handleIllegalArgumentException(ex, mockWebRequest(acceptHeader));
 
         // Then
-        var apiErrorDto = (ApiErrorDto) response.getBody();
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertEquals("Bad request", apiErrorDto.getErrorDescription());
+        if (acceptHeader.contains("json")) {
+            var apiErrorDto = (ApiErrorDto) response.getBody();
+            assertEquals("Bad request", apiErrorDto.getErrorDescription());
+        }
     }
 
-    @Test
-    void handleNoSuchElementException_shouldReturnNotFoundResponse(CapturedOutput output) {
+    @ParameterizedTest
+    @ValueSource(strings = {"application/json", "application/oauth-authz-req+jwt", "application/oauth-authz-req+jwt, application/json"})
+    void handleNoSuchElementException_shouldReturnNotFoundResponse(String acceptHeader, CapturedOutput output) {
         var errorMessage = "There is nothing with this ID";
         NoSuchElementException ex = new NoSuchElementException("There is nothing with this ID");
 
-        ResponseEntity<Object> response = handler.handleNoSuchElementException(ex);
+        ResponseEntity<Object> response = handler.handleNoSuchElementException(ex, mockWebRequest(acceptHeader));
 
         // Then
-        var apiErrorDto = (ApiErrorDto) response.getBody();
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        if (acceptHeader.contains("json")) {
+        var apiErrorDto = (ApiErrorDto) response.getBody();
         assertNotNull(response.getBody());
         assertEquals(errorMessage, apiErrorDto.getErrorDescription());
         assertThat(output.getAll()).doesNotContain("ERROR");
+        }
     }
 
     @Test
@@ -105,65 +116,78 @@ class DefaultExceptionHandlerTest {
         assertThat(output.getAll()).doesNotContain("ERROR");
     }
 
-    @Test
-    void handleIOExceptionBrokenPipe_shouldReturnNull() {
+    @ParameterizedTest
+    @ValueSource(strings = {"application/json", "application/oauth-authz-req+jwt", "application/oauth-authz-req+jwt, application/json"})
+    void handleIOExceptionBrokenPipe_shouldReturnNull(String acceptHeader) {
         final String message = "Broken pipe";
         final IOException ex = new IOException(message);
-        final ResponseEntity<Object> response = handler.handleBrokenPipeException(ex);
+        final ResponseEntity<Object> response = handler.handleBrokenPipeException(ex, mockWebRequest(acceptHeader));
 
         assertThat(response).isNull();
     }
 
-    @Test
-    void handleIOExceptionGeneric_shouldReturnInternalServerError() {
+    @ParameterizedTest
+    @ValueSource(strings = {"application/json", "application/oauth-authz-req+jwt", "application/oauth-authz-req+jwt, application/json"})
+    void handleIOExceptionGeneric_shouldReturnInternalServerError(String acceptHeader) {
         final String message = "Generic IO problem";
         final IOException ex = new IOException(message);
-        final ResponseEntity<Object> response = handler.handleBrokenPipeException(ex);
+        final ResponseEntity<Object> response = handler.handleBrokenPipeException(ex, mockWebRequest(acceptHeader));
 
-        assertThat(response.getBody()).isInstanceOf(ApiErrorDto.class);
-        final ApiErrorDto body = (ApiErrorDto) response.getBody();
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
-        assertNotNull(body);
-        assertEquals(message, body.getErrorDescription());
+        if (acceptHeader.contains("json")) {
+            assertThat(response.getBody()).isInstanceOf(ApiErrorDto.class);
+            final ApiErrorDto body = (ApiErrorDto) response.getBody();
+            assertNotNull(body);
+            assertEquals(message, body.getErrorDescription());
+        }
     }
 
-    @Test
-    void handleMultipartExceptionStreamEnded_shouldReturnBadRequest() {
+    @ParameterizedTest
+    @ValueSource(strings = {"application/json", "application/oauth-authz-req+jwt", "application/oauth-authz-req+jwt, application/json"})
+    void handleMultipartExceptionStreamEnded_shouldReturnBadRequest(String acceptHeader) {
         final String message = "Stream ended unexpectedly";
         final MultipartException ex = new MultipartException(message);
-        final ResponseEntity<Object> response = handler.handleUnexpectedStreamClosing(ex);
+        final ResponseEntity<Object> response = handler.handleUnexpectedStreamClosing(ex, mockWebRequest(acceptHeader));
 
-        assertThat(response.getBody()).isInstanceOf(ApiErrorDto.class);
-        final ApiErrorDto body = (ApiErrorDto) response.getBody();
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertNotNull(body);
-        assertEquals(message, body.getErrorDescription());
+        if (acceptHeader.contains("json")) {
+            assertThat(response.getBody()).isInstanceOf(ApiErrorDto.class);
+            final ApiErrorDto body = (ApiErrorDto) response.getBody();
+            assertNotNull(body);
+            assertEquals(message, body.getErrorDescription());
+        }
     }
 
-    @Test
-    void handleMultipartExceptionGeneric_shouldReturnInternalServerError() {
+    @ParameterizedTest
+    @ValueSource(strings = {"application/json", "application/oauth-authz-req+jwt", "application/oauth-authz-req+jwt, application/json"})
+    void handleMultipartExceptionGeneric_shouldReturnInternalServerError(String acceptHeader) {
         final String message = "Some multipart error";
         final MultipartException ex = new MultipartException(message);
-        final ResponseEntity<Object> response = handler.handleUnexpectedStreamClosing(ex);
+        final ResponseEntity<Object> response = handler.handleUnexpectedStreamClosing(ex, mockWebRequest(acceptHeader));
 
-        assertThat(response.getBody()).isInstanceOf(ApiErrorDto.class);
-        final ApiErrorDto body = (ApiErrorDto) response.getBody();
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
-        assertNotNull(body);
-        assertEquals(message, body.getErrorDescription());
+        if (acceptHeader.contains("json")) {
+            assertThat(response.getBody()).isInstanceOf(ApiErrorDto.class);
+            final ApiErrorDto body = (ApiErrorDto) response.getBody();
+            assertNotNull(body);
+            assertEquals(message, body.getErrorDescription());
+        }
     }
 
-    @Test
-    void handleProcessClosedException_shouldReturnGone() {
+    @ParameterizedTest
+    @ValueSource(strings = {"application/json", "application/oauth-authz-req+jwt", "application/oauth-authz-req+jwt, application/json"})
+    void handleProcessClosedException_shouldReturnGone(String acceptHeader) {
         final String message = "Verification Process has already been closed.";
         final ProcessClosedException ex = new ProcessClosedException();
-        final ResponseEntity<Object> response = handler.handleProcessAlreadyClosedException(ex);
+        final ResponseEntity<Object> response = handler.handleProcessAlreadyClosedException(ex, mockWebRequest(acceptHeader));
 
-        assertThat(response.getBody()).isInstanceOf(ApiErrorDto.class);
-        final ApiErrorDto body = (ApiErrorDto) response.getBody();
         assertEquals(HttpStatus.GONE, response.getStatusCode());
-        assertNotNull(body);
-        assertEquals(message, body.getErrorDescription());
+        if (acceptHeader.contains("json")) {
+            assertThat(response.getBody()).isInstanceOf(ApiErrorDto.class);
+            final ApiErrorDto body = (ApiErrorDto) response.getBody();
+            assertNotNull(body);
+            assertEquals(message, body.getErrorDescription());
+        }
     }
 
     @Test
@@ -171,7 +195,7 @@ class DefaultExceptionHandlerTest {
         final String message = "No verifier DID available for vqPS submission, scope=test";
         final ConfigurationException ex = new ConfigurationException(message);
 
-        final ResponseEntity<Object> response = handler.handleConfigurationException(ex);
+        final ResponseEntity<Object> response = handler.handleConfigurationException(ex, mockWebRequest(null));
 
         assertThat(response.getBody()).isInstanceOf(ApiErrorDto.class);
         final ApiErrorDto body = (ApiErrorDto) response.getBody();
@@ -179,5 +203,13 @@ class DefaultExceptionHandlerTest {
         assertNotNull(body);
         assertEquals(message, body.getErrorDescription());
         assertThat(output.getAll()).contains("ERROR").contains(message);
+    }
+
+    private WebRequest mockWebRequest(String acceptHeader) {
+        var mockRequest = mock(WebRequest.class);
+        if(acceptHeader != null) {
+            when(mockRequest.getHeader("Accept")).thenReturn(acceptHeader);
+        }
+        return mockRequest;
     }
 }

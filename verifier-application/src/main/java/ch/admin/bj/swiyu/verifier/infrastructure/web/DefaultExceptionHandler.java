@@ -9,11 +9,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.AllArgsConstructor;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.beans.InvalidPropertyException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -25,6 +27,7 @@ import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.stream.Collectors;
 
@@ -42,7 +45,7 @@ import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
 
     @NotNull
-    private static ResponseEntity<Object> createBadRequestResponse(Exception e) {
+    private ResponseEntity<Object> createBadRequestResponse(Exception e, String acceptHeader) {
         String responseMessage = nonNull(e.getMessage()) ? e.getMessage() : "Bad request";
         log.debug("invalid request", e);
 
@@ -51,26 +54,25 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
                 .errorDescription(responseMessage)
                 .build();
 
-        return new ResponseEntity<>(error, error.getStatus());
+        return createResponseEntity(error, acceptHeader);
     }
 
-    private static ResponseEntity<Object> createInternalServerErrorResponse(String message) {
+    private ResponseEntity<Object> createInternalServerErrorResponse(String message, String acceptHeader) {
         var error = ApiErrorDto.builder()
                 .status(INTERNAL_SERVER_ERROR)
                 .errorDescription(message)
                 .build();
-
-        return new ResponseEntity<>(error, error.getStatus());
+        return createResponseEntity(error, acceptHeader);
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Object> handleException(Exception e, HttpServletRequest r) {
         if (e instanceof HttpRequestMethodNotSupportedException) {
-            return createBadRequestResponse(e);
+            return createBadRequestResponse(e, getAcceptHeader(r));
         }
         log.error("Unhandled exception occured for uri {}", r.getRequestURL(), e);
 
-        return createInternalServerErrorResponse("Internal Server Error. Please check again later");
+        return createInternalServerErrorResponse("Internal Server Error. Please check again later", getAcceptHeader(r));
     }
 
     /**
@@ -104,12 +106,12 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
             // Handle invalid property exceptions during controller method invocation
             InvalidPropertyException.class,})
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ResponseEntity<Object> handleIllegalArgumentException(IllegalArgumentException e) {
-        return createBadRequestResponse(e);
+    public ResponseEntity<Object> handleIllegalArgumentException(IllegalArgumentException e, WebRequest r) {
+        return createBadRequestResponse(e, getAcceptHeader(r));
     }
 
     @ExceptionHandler(IOException.class)
-    public ResponseEntity<Object> handleBrokenPipeException(IOException ex) {
+    public ResponseEntity<Object> handleBrokenPipeException(IOException ex, WebRequest r) {
         if (ex.getMessage() != null && ex.getMessage().contains("Broken pipe")) {
             // This is most likely a wrapped client abort exception meaning the client has already disconnected
             // Because there's no point in returning a response null is returned
@@ -118,39 +120,39 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
         }
         log.error("Unhandled IO exception occurred", ex);
 
-        return createInternalServerErrorResponse(ex.getMessage());
+        return createInternalServerErrorResponse(ex.getMessage(), getAcceptHeader(r));
     }
 
     @ExceptionHandler(MultipartException.class)
-    public ResponseEntity<Object> handleUnexpectedStreamClosing(MultipartException ex) {
+    public ResponseEntity<Object> handleUnexpectedStreamClosing(MultipartException ex, WebRequest r) {
         if (ex.getMessage() != null && ex.getMessage().contains("Stream ended unexpectedly")) {
             log.debug("Stream ended unexpectedly", ex);
-            return createBadRequestResponse(ex);
+            return createBadRequestResponse(ex, getAcceptHeader(r));
         }
         log.error("Unhandled MultipartException exception occurred", ex);
 
-        return createInternalServerErrorResponse(ex.getMessage());
+        return createInternalServerErrorResponse(ex.getMessage(), getAcceptHeader(r));
     }
 
     @ExceptionHandler(NoSuchElementException.class)
-    public ResponseEntity<Object> handleNoSuchElementException(NoSuchElementException ex) {
+    public ResponseEntity<Object> handleNoSuchElementException(NoSuchElementException ex, WebRequest r) {
 
         var error = ApiErrorDto.builder()
                 .status(HttpStatus.NOT_FOUND)
                 .errorDescription(ex.getMessage())
                 .build();
 
-        return new ResponseEntity<>(error, error.getStatus());
+        return createResponseEntity(error, getAcceptHeader(r));
     }
 
     @ExceptionHandler(ProcessClosedException.class)
-    public ResponseEntity<Object> handleProcessAlreadyClosedException(ProcessClosedException ex) {
+    public ResponseEntity<Object> handleProcessAlreadyClosedException(ProcessClosedException ex, WebRequest r) {
         var error = ApiErrorDto.builder()
                 .status(HttpStatus.GONE)
                 .errorDescription(ex.getMessage())
                 .build();
 
-        return new ResponseEntity<>(error, error.getStatus());
+        return createResponseEntity(error, getAcceptHeader(r));
     }
 
     /**
@@ -166,9 +168,9 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
      * @return a {@code 500} response with the exception message as error description
      */
     @ExceptionHandler(ConfigurationException.class)
-    public ResponseEntity<Object> handleConfigurationException(ConfigurationException ex) {
+    public ResponseEntity<Object> handleConfigurationException(ConfigurationException ex, WebRequest r) {
         log.error("Verifier configuration error: {}", ex.getMessage(), ex);
-        return createInternalServerErrorResponse(ex.getMessage());
+        return createInternalServerErrorResponse(ex.getMessage(), getAcceptHeader(r));
     }
 
     @ExceptionHandler(VerificationException.class)
@@ -177,5 +179,30 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
 
         log.warn("The received verification presentation could not be verified - caused by {}-{}:{}", error.error(), error.errorCode(), error.errorDescription(), e);
         return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
+    }
+
+    private boolean acceptsJsonResponse(String acceptHeader) {
+        if (StringUtils.isEmpty(acceptHeader)) {
+            // Receiver does not care and accepts everything
+            return true;
+        }
+        List<MediaType> mediaTypes = MediaType.parseMediaTypes(acceptHeader);
+        return mediaTypes.contains(MediaType.APPLICATION_JSON);
+    }
+
+    private ResponseEntity<Object> createResponseEntity(ApiErrorDto errorDto, String acceptHeader) {
+        if (acceptsJsonResponse(acceptHeader)) {
+            // Error as application/json
+            return new ResponseEntity<>(errorDto, errorDto.getStatus());
+        }
+        // Error as simple string
+        return ResponseEntity.status(errorDto.getStatus()).body(errorDto.getErrorDescription());
+    }
+
+    private String getAcceptHeader(WebRequest r) {
+        return r.getHeader("Accept");
+    }
+    private String getAcceptHeader(HttpServletRequest r) {
+        return r.getHeader("Accept");
     }
 }

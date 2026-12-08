@@ -5,9 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-# [NEXT]
+# [5.2.0] - 2026-12-08
 
 ## Added
+- Added `DEEPLINK_SCHEMA` environment variable to the environment configuration and sample compose file `(#1648)`
+- Service version is now included in the application logs `(#807)`
+- Added Spring Boot Zipkin tracing (traceId/spanId) support `(#1382)`
 
 ## Changed
 - DCQL `trusted_authorities` are now validated more strictly: `type` only accepts `did` and `values` must
@@ -15,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - DCQL credential query `meta` now rejects the unsupported fields `type_values` and `doctype_value` with
   HTTP 400 instead of accepting them silently; only `vct_values` for the SD-JWT VC format is supported `(#1606)`
 - Update Trust Protocol API, fixing issues with pagination `(#1604)`
+- Upgraded to Spring Boot 4.2.0 and Spring Cloud 2026.0.0 `(#1502)`
+- Redirect URI descriptions in the API are no longer marked as experimental `(#1502)`
 
 ## Deprecated
 - `accepted_issuer_dids` is deprecated and marked to be removed in favour of the DCQL `trusted_authorities` of the credential queries.
@@ -25,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Status list URLs are now validated to use HTTPS after URL rewriting as well, so a rewrite that
   downgrades a status list URL to HTTP is rejected in addition to the HTTPS requirement on the
   issuer-provided URL `(#1215)`
+- Empty VP token submissions for a requested credential are now rejected with `INVALID_PRESENTATION_SUBMISSION` instead of being silently accepted `(#1212)`
+- Aligned Netty dependencies on 4.2.21.Final `(#424)`
 - Responses will respect accept header, not sending application/json when it is not supported `(#1658)`
 
 

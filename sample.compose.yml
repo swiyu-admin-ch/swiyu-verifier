@@ -13,7 +13,7 @@ services:
       timeout: 5s
       retries: 5
   verifier-service:
-    image: ghcr.io/swiyu-admin-ch/swiyu-verifier:5.1.2
+    image: ghcr.io/swiyu-admin-ch/swiyu-verifier:5.2.0
     configs:
       - source: openid_client_metadata_sample
         target: /openid_client_metadata_sample.json

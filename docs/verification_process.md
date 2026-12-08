@@ -47,7 +47,7 @@ sequenceDiagram
 ## 2. Interaction between Business Verifier and Verifier Service
 
 > [!NOTE]  
-> All calls use the localhost server at port 8083, which can be started with the sample-compose file [how to get started]().
+> All calls use the localhost server at port 8083, which can be started with the sample-compose file [how to get started](getting_started.md).
 > Adjust the URL as needed if you deployed the service elsewhere.
 
 > [!NOTE]  

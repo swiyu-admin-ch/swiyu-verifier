@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Status list URLs are now validated to use HTTPS after URL rewriting as well, so a rewrite that
   downgrades a status list URL to HTTP is rejected in addition to the HTTPS requirement on the
   issuer-provided URL `(#1215)`
+- Responses will respect accept header, not sending application/json when it is not supported `(#1658)`
 
 
 # [5.1.0] - 2026-11-10

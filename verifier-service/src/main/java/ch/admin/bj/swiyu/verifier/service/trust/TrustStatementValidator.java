@@ -21,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.text.ParseException;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -111,7 +112,11 @@ public class TrustStatementValidator {
             var clockSkewBufferNs = TimeUtil.secondsToNanos(trustRegistryProperties.getClockSkewBufferSeconds());
             minimumTimeoutNs = Math.max(0, minimumTimeoutNs - clockSkewBufferNs);
             minimumTimeoutNs = TimeUtil.minWithNullable(minimumTimeoutNs, TimeUtil.secondsToNanos(statusList.getTtl()));
-            minimumTimeoutNs = TimeUtil.minWithNullable(minimumTimeoutNs, TimeUtil.secondsToNanos(trustRegistryProperties.getMaxCacheTtlSeconds()));
+            // A max cache TTL of 0 disables the cap
+            long maxCacheTtlSeconds = trustRegistryProperties.getMaxCacheTtlSeconds();
+            if (maxCacheTtlSeconds > 0) {
+                minimumTimeoutNs = Math.min(minimumTimeoutNs, TimeUnit.SECONDS.toNanos(maxCacheTtlSeconds));
+            }
             log.debug("Trust statement state validation completed - Validity: {} Cache TTL {} - DID: {}, URL: {}", statusListState.valid(), minimumTimeoutNs, trustStatementDID, trustStatementResolutionURL);
 
             // If we reached this point the status list state hold the information whether the trust statement can be used. Either way we should not reprocess it until the timeout is through

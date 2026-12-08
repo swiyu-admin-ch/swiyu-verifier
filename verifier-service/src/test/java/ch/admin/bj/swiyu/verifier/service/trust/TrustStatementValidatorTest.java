@@ -115,6 +115,14 @@ public class TrustStatementValidatorTest {
     }
 
     @Test
+    void testTrustStatementValidityWindow_whenMaxCacheTtlIsZero_capIsDisabled() {
+        when(trustRegistryProperties.getMaxCacheTtlSeconds()).thenReturn(0L);
+        var validity = assertDoesNotThrow(() -> validator.trustStatementValidityWindow(testJwt));
+        assertThat(validity.isValid()).isTrue();
+        assertThat(validity.valditiyWindow()).isGreaterThan(0);
+    }
+
+    @Test
     void testTrustStatementValidityWindow_whenValid_minimumGivenFromMaxCacheTTLConfig(){
         int ttl = 2;
         when(trustRegistryProperties.getMaxCacheTtlSeconds()).thenReturn(Long.valueOf(ttl));

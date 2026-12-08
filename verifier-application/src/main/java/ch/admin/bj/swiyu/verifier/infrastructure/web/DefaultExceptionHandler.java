@@ -187,7 +187,17 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
             return true;
         }
         List<MediaType> mediaTypes = MediaType.parseMediaTypes(acceptHeader);
-        return mediaTypes.contains(MediaType.APPLICATION_JSON);
+        return mediaTypes.stream().anyMatch(m ->
+                isAcceptingJson(m) || isAcceptingWildCard(m)
+        );
+    }
+
+    private static boolean isAcceptingJson(MediaType m) {
+        return m.equalsTypeAndSubtype(MediaType.APPLICATION_JSON) && m.getQualityValue() != 0;
+    }
+
+    private static boolean isAcceptingWildCard(MediaType m) {
+        return m.equalsTypeAndSubtype(MediaType.ALL) && m.getQualityValue() != 0;
     }
 
     private ResponseEntity<Object> createResponseEntity(ApiErrorDto errorDto, String acceptHeader) {

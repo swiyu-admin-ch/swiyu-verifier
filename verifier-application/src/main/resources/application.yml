@@ -53,6 +53,7 @@ application:
     mapping: "${URL_REWRITE_MAPPING:{}}"
   # Comma-separated list of registry hosts whose status lists / DID documents are accepted.
   # Defaults to the production (swiyu.admin.ch) hosts. Use ACCEPTED_REGISTRY_HOSTS to override.
+  # Only use the `swiyu-int.admin.ch` values for the sandbox environment! For PROD the `swiyu-int.admin.ch` URLs must be removed
   accepted-registry-hosts: "${ACCEPTED_REGISTRY_HOSTS:status-reg.trust-infra.swiyu.admin.ch,identifier-reg.trust-infra.swiyu.admin.ch}"
 
   # Fine-grained flags controlling which audit-related data is exposed to the business verifier

@@ -29,6 +29,9 @@ services:
       DID_VERIFICATION_METHOD: ${DID_VERIFICATION_METHOD}
       SIGNING_KEY: ${SIGNING_KEY}
       DEEPLINK_SCHEMA: ${DEEPLINK_SCHEMA}
+      # Comma-separated list of accepted registry hosts. The sample uses the swiyu-int
+      # (test) environment, so it overrides the production defaults from application.yml.
+      ACCEPTED_REGISTRY_HOSTS: "status-reg.trust-infra.swiyu-int.admin.ch,status-reg.trust-infra.swiyu.admin.ch,identifier-reg.trust-infra.swiyu.admin.ch,identifier-reg.trust-infra.swiyu-int.admin.ch"
 
       # Persistence
       POSTGRES_USER: "verifier_user"

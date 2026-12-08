@@ -122,6 +122,12 @@ public class Management {
     private String vqpsQueryHash;
 
     /**
+     * JTI of a vqPS published independently through the Trust Registry.
+     */
+    @Column(name = "vqps_jti")
+    private UUID vqpsJti;
+
+    /**
      * Evaluation for each requested credential, where the key is the id of the requested credential.
      * There can only be more than 1 entries in the list if in the dcql_query multiple=true is set
      */

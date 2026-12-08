@@ -83,6 +83,7 @@ public class ManagementTransactionalService {
                                         CreateVerificationManagementDto request,
                                         ResponseSpecification.ResponseSpecificationBuilder responseSpecificationBuilder,
                                         String vqpsQueryHash,
+                                        UUID vqpsJti,
                                         URI redirectURI) {
         return repository.save(Management.builder()
                 .expirationInSeconds(applicationProperties.getVerificationTTL())
@@ -92,6 +93,7 @@ public class ManagementTransactionalService {
                 .acceptedIssuerDids(request.acceptedIssuerDids())
                 .configurationOverride(ManagementMapper.toSigningOverride(request.configuration_override()))
                 .vqpsQueryHash(vqpsQueryHash)
+                .vqpsJti(vqpsJti)
                 .redirectURI(redirectURI)
                 .build()
                 .resetExpiresAt());

@@ -11,7 +11,7 @@ import java.time.Duration;
  * Configuration properties for the Trust Registry (TMS) integration required by Trust Protocol 2.0.
  * <p>
  * These properties control the TMS API connection as well as the in-memory Caffeine cache
- * behaviour for {@code idTS} and {@code pvaTS} trust statements.
+ * behaviour for {@code idTS}, {@code pvaTS}, and {@code vqPS} trust statements.
  * <p>
  * The entire TP2.0 integration is conditionally enabled: if {@code api-url} is not configured,
  * the system degrades gracefully and no trust statements are injected into the Authorization Request.

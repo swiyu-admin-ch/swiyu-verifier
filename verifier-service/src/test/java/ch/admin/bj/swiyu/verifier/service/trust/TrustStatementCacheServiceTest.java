@@ -19,6 +19,8 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,6 +55,7 @@ class TrustStatementCacheServiceTest {
         properties.setMaxCacheSize(100);
         properties.setClockSkewBufferSeconds(0);
         properties.setMaxCacheTtlSeconds(0); // no cap in tests
+        properties.setVqpsExpiryBufferSeconds(0);
 
         cacheService = new TrustStatementCacheService(
                 trustProtocol20Api,
@@ -163,6 +166,46 @@ class TrustStatementCacheServiceTest {
     }
 
     @Test
+    void getVerificationQueryPublicStatement_whenJtiAndSubjectMatch_returnsCachedStatement() throws Exception {
+        UUID jti = UUID.randomUUID();
+        String jwt = buildVqpsJwt(jti, VERIFIER_DID, "com.example.age", Instant.now().plusSeconds(3600));
+        when(trustProtocol20Api.getVqPS(jti)).thenReturn(Mono.just(jwt));
+
+        var first = cacheService.getVerificationQueryPublicStatement(jti, VERIFIER_DID, Instant.now());
+        var second = cacheService.getVerificationQueryPublicStatement(jti, VERIFIER_DID, Instant.now());
+
+        assertThat(first)
+                .get()
+                .extracting(TrustStatementCacheService.ValidatedVqps::scope)
+                .isEqualTo("com.example.age");
+        assertThat(second).isEqualTo(first);
+        verify(trustProtocol20Api, times(1)).getVqPS(jti);
+    }
+
+    @Test
+    void getVerificationQueryPublicStatement_whenSubjectDoesNotMatch_throws() throws Exception {
+        UUID jti = UUID.randomUUID();
+        String jwt = buildVqpsJwt(jti, "did:webvh:another-verifier", "com.example.age", Instant.now().plusSeconds(3600));
+        when(trustProtocol20Api.getVqPS(jti)).thenReturn(Mono.just(jwt));
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> cacheService.getVerificationQueryPublicStatement(jti, VERIFIER_DID, Instant.now()));
+    }
+
+    @Test
+    void getVerificationQueryPublicStatement_whenExpiresBeforeRequiredDeadline_throws() throws Exception {
+        UUID jti = UUID.randomUUID();
+        String jwt = buildVqpsJwt(jti, VERIFIER_DID, "com.example.age", Instant.now().plusSeconds(60));
+        when(trustProtocol20Api.getVqPS(jti)).thenReturn(Mono.just(jwt));
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> cacheService.getVerificationQueryPublicStatement(
+                        jti, VERIFIER_DID, Instant.now().plusSeconds(120)));
+    }
+
+    @Test
     void invalidateAllTrustStatements_whenCalled_thenSubsequentFetchHitsApi() throws Exception {
         String jwt = buildJwt(List.of("birth_date"), Instant.now().plusSeconds(3600));
         when(trustProtocol20Api.getNewestPvaTS(eq(VERIFIER_DID), isNull()))
@@ -228,6 +271,18 @@ class TrustStatementCacheServiceTest {
     private static String buildJwt(List<String> authorizedFields, Instant exp) throws Exception {
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .claim("authorized_fields", authorizedFields)
+                .expirationTime(Date.from(exp))
+                .build();
+        SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+        jwt.sign(new MACSigner(HMAC_SECRET));
+        return jwt.serialize();
+    }
+
+    private static String buildVqpsJwt(UUID jti, String subject, String scope, Instant exp) throws Exception {
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                .jwtID(jti.toString())
+                .subject(subject)
+                .claim("request", Map.of("type", "DCQL", "scope", scope, "query", Map.of()))
                 .expirationTime(Date.from(exp))
                 .build();
         SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);

@@ -59,9 +59,14 @@ public class TrustStatementInjectionService {
 
     /**
      * Returns a new {@link RequestObjectDto} with the {@code verifier_info} array populated from
-     * the active {@code idTS} and all available {@code pvaTS} JWTs that pass signature verification.
+     * the active {@code idTS} and all available {@code pvaTS} JWTs that pass signature verification,
+     * plus the vqPS JWT when one is registered for the management entity.
      * Unavailable or failed statements are skipped with a warning; the request object is always
      * returned to ensure graceful degradation.
+     * <p>
+     * The {@code dcql_query} is always preserved unchanged. A registered vqPS is only added to
+     * {@code verifier_info}; it no longer replaces the DCQL query with a {@code scope}
+     * parameter.
      *
      * @param requestObject the base request object to enrich
      * @param verifierDid   the verifier DID under which idTS / pvaTS are looked up in the
@@ -77,7 +82,7 @@ public class TrustStatementInjectionService {
 
         injectIdentityTrustStatement(verifierInfo, clientId);
         injectProtectedVerificationAuthorizationTrustStatements(verifierInfo, clientId);
-        Optional<String> vqpsScope = injectVqPs(verifierInfo, managementEntity);
+        injectVqPs(verifierInfo, managementEntity);
 
         if (verifierInfo.isEmpty()) {
             log.warn("No TP2.0 trust statements available – returning request object without verifier_info");
@@ -86,17 +91,7 @@ public class TrustStatementInjectionService {
 
         log.debug("Injecting TP2.0 verifier_info for verifier {}: {} statement(s)", verifierDid, verifierInfo.size());
 
-        var builder = requestObject.toBuilder().verifierInfo(verifierInfo);
-
-        // Per OID4VP spec: when a vqPS is present, the Authorization Request MUST use
-        // the scope parameter instead of dcql_query (they are mutually exclusive).
-        vqpsScope.ifPresent(scope -> {
-            builder.scope(scope);
-            builder.dcqlQuery(null);
-            log.debug("vqPS present – replacing dcql_query with scope={}", scope);
-        });
-
-        return builder.build();
+        return requestObject.toBuilder().verifierInfo(verifierInfo).build();
     }
 
     /**
@@ -147,37 +142,34 @@ public class TrustStatementInjectionService {
     }
 
     /**
-     * Looks up the persisted vqPS JWT for the scope stored on the management entity and,
+     * Looks up the persisted vqPS JWT for the query hash stored on the management entity and,
      * if found and still valid, appends it to the {@code verifier_info} list.
      *
-     * <p>Per OID4VP + Trust Protocol 2.0: when a vqPS is injected, the Authorization Request
-     * MUST use {@code scope} instead of {@code dcql_query} (they are mutually exclusive).
-     * This method returns the scope so the caller can apply the substitution.</p>
+     * <p>The vqPS is only embedded in {@code verifier_info}; the complete {@code dcql_query}
+     * is always kept in the Authorization Request.</p>
      *
      * @param verifierInfo     the list to append to
      * @param managementEntity the current verification session
-     * @return the vqPS scope if a valid vqPS was injected, {@link Optional#empty()} otherwise
      */
-    private Optional<String> injectVqPs(List<VerifierInfoEntryDto> verifierInfo, Management managementEntity) {
+    private void injectVqPs(List<VerifierInfoEntryDto> verifierInfo, Management managementEntity) {
         String queryHash = managementEntity.getVqpsQueryHash();
         if (queryHash == null) {
-            return Optional.empty();
+            return;
         }
         if (vqpsCacheRepository.isEmpty()) {
             log.debug("VqpsCacheRepository not available – skipping vqPS injection for hash={}", queryHash);
-            return Optional.empty();
+            return;
         }
         var entry = vqpsCacheRepository.get().findById(queryHash);
         if (entry.isEmpty()) {
             log.warn("No vqPS found in DB for hash={} – skipping injection", queryHash);
-            return Optional.empty();
+            return;
         }
         var vqps = entry.get();
         if (!isVqPsValid(vqps.getJwt(), queryHash)) {
-            return Optional.empty();
+            return;
         }
         verifierInfo.add(VerifierInfoEntryDto.ofJwt(vqps.getJwt()));
-        return Optional.ofNullable(vqps.getScope());
     }
 
     /**

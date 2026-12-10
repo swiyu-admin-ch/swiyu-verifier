@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Added
 
 ## Changed
+- **Breaking:** The Authorization Request now always contains the complete `dcql_query`. A registered vqPS is added to `verifier_info` instead of replacing the query with the `scope` parameter, which is no longer sent. The `verification_purpose.scope` field of `POST /management/verifications` remains mandatory: it is persisted with the cached vqPS and is used to register (or reuse) the vqPS with the TMS. (#1517)
 
 ## Fixed
 

@@ -1157,14 +1157,9 @@ components:
           $ref: "#/components/schemas/DcqlQueryDto"
           description: |
             DCQL query object as an Authorization Request parameter.
-            This field is used for requests initiated with the DCQL format and contains the Digital Credentials Query Language (DCQL) query.
-            Mutually exclusive with the {@code scope} parameter: only one of the two may be present.
-        scope:
-          type: string
-          description: |
-            OAuth2 scope value identifying the DCQL query registered in the vqPS.
-            MUST be present when a vqPS is injected into verifier_info.
-            Mutually exclusive with dcql_query.
+            This field is used for requests initiated with the DCQL format and contains the complete
+            Digital Credentials Query Language (DCQL) query.
+            It is always present, including when a vqPS is injected into verifier_info.
         client_metadata:
           $ref: "#/components/schemas/OpenidClientMetadataDto"
           description: "A JSON object containing the Verifier metadata values providing\
@@ -1206,6 +1201,8 @@ components:
           description: Trust Protocol 2.0 trust statements embedded as JWT objects.
           items:
             $ref: "#/components/schemas/VerifierInfoEntryDto"
+      required:
+      - dcql_query
     VerifierInfoEntryDto:
       type: object
       properties:

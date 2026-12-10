@@ -4,6 +4,9 @@ import ch.admin.bj.swiyu.jwtvalidator.JwtValidatorException;
 import ch.admin.bj.swiyu.verifier.common.config.ApplicationProperties;
 import ch.admin.bj.swiyu.verifier.domain.management.ConfigurationOverride;
 import ch.admin.bj.swiyu.verifier.domain.management.Management;
+import ch.admin.bj.swiyu.verifier.domain.vqps.Vqps;
+import ch.admin.bj.swiyu.verifier.domain.vqps.VqpsRepository;
+import ch.admin.bj.swiyu.verifier.dto.management.dcql.DcqlQueryDto;
 import ch.admin.bj.swiyu.verifier.dto.requestobject.RequestObjectDto;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -38,6 +41,7 @@ class TrustStatementInjectionServiceTest {
     private TrustStatementValidator validator;
     private TrustStatementInjectionService injectionService;
     private Management managementEntity;
+    private ApplicationProperties applicationProperties;
 
     @BeforeEach
     void setUp() {
@@ -46,7 +50,7 @@ class TrustStatementInjectionServiceTest {
         // no-op signatures by default
         doNothing().when(validator).validateSignature(anyString());
 
-        ApplicationProperties applicationProperties = mock(ApplicationProperties.class);
+        applicationProperties = mock(ApplicationProperties.class);
         when(applicationProperties.getClientId()).thenReturn(VERIFIER_DID);
 
         managementEntity = mock(Management.class);
@@ -155,6 +159,139 @@ class TrustStatementInjectionServiceTest {
         RequestObjectDto result = injectionService.injectVerifierInfo(base, VERIFIER_DID, managementEntity);
 
         assertThat(result).isSameAs(base);
+    }
+
+    @Test
+    void injectVerifierInfo_withVqPs_keepsCompleteDcqlQueryAndAddsVqPsToVerifierInfo() throws Exception {
+        String idTs = buildJwt(List.of(), Instant.now().plusSeconds(3600));
+        String vqpsJwt = buildJwt(List.of(), Instant.now().plusSeconds(3600));
+        DcqlQueryDto dcqlQuery = new DcqlQueryDto(List.of(), null);
+
+        when(cacheService.getIdentityTrustStatement(VERIFIER_DID)).thenReturn(idTs);
+        when(cacheService.getProtectedVerificationAuthorizationTrustStatements(VERIFIER_DID)).thenReturn(List.of());
+        when(managementEntity.getVqpsQueryHash()).thenReturn("query-hash");
+
+        VqpsRepository vqpsRepository = mock(VqpsRepository.class);
+        when(vqpsRepository.findById("query-hash")).thenReturn(Optional.of(Vqps.builder()
+                .queryHash("query-hash")
+                .scope("com.example.test_scope")
+                .jwt(vqpsJwt)
+                .expiresAt(Instant.now().plusSeconds(3600).getEpochSecond())
+                .build()));
+
+        var serviceWithVqps = new TrustStatementInjectionService(
+                applicationProperties, cacheService, validator, Optional.of(vqpsRepository));
+
+        RequestObjectDto result = serviceWithVqps.injectVerifierInfo(
+                RequestObjectDto.builder().dcqlQuery(dcqlQuery).build(), VERIFIER_DID, managementEntity);
+
+        assertThat(result.getDcqlQuery())
+                .as("the complete dcql_query must always be sent, even when a vqPS is injected")
+                .isSameAs(dcqlQuery);
+        assertThat(result.getVerifierInfo()).hasSize(2)
+                .anySatisfy(entry -> assertThat(entry.getData()).isEqualTo(idTs))
+                .anySatisfy(entry -> assertThat(entry.getData()).isEqualTo(vqpsJwt));
+    }
+
+    @Test
+    void injectVerifierInfo_withExpiredVqPs_skipsVqPsButKeepsDcqlQuery() throws Exception {
+        String idTs = buildJwt(List.of(), Instant.now().plusSeconds(3600));
+        // expired vqPS JWT (exp in the past)
+        String expiredVqpsJwt = buildJwt(List.of(), Instant.now().minusSeconds(3600));
+        DcqlQueryDto dcqlQuery = new DcqlQueryDto(List.of(), null);
+
+        when(cacheService.getIdentityTrustStatement(VERIFIER_DID)).thenReturn(idTs);
+        when(cacheService.getProtectedVerificationAuthorizationTrustStatements(VERIFIER_DID)).thenReturn(List.of());
+        when(managementEntity.getVqpsQueryHash()).thenReturn("query-hash");
+
+        VqpsRepository vqpsRepository = mock(VqpsRepository.class);
+        when(vqpsRepository.findById("query-hash")).thenReturn(Optional.of(Vqps.builder()
+                .queryHash("query-hash")
+                .scope("com.example.test_scope")
+                .jwt(expiredVqpsJwt)
+                .expiresAt(Instant.now().minusSeconds(3600).getEpochSecond())
+                .build()));
+
+        var serviceWithVqps = new TrustStatementInjectionService(
+                applicationProperties, cacheService, validator, Optional.of(vqpsRepository));
+
+        RequestObjectDto result = serviceWithVqps.injectVerifierInfo(
+                RequestObjectDto.builder().dcqlQuery(dcqlQuery).build(), VERIFIER_DID, managementEntity);
+
+        assertThat(result.getDcqlQuery())
+                .as("dcql_query must be preserved even when vqPS is expired")
+                .isSameAs(dcqlQuery);
+        assertThat(result.getVerifierInfo()).hasSize(1)
+                .anySatisfy(entry -> assertThat(entry.getData()).isEqualTo(idTs));
+    }
+
+    @Test
+    void injectVerifierInfo_withInvalidVqPsSignature_skipsVqPsButKeepsDcqlQuery() throws Exception {
+        String idTs = buildJwt(List.of("idts-field"), Instant.now().plusSeconds(3600));
+        // Different authorized_fields to make a different JWT string
+        String vqpsJwt = buildJwt(List.of("vqps-field"), Instant.now().plusSeconds(3600));
+        DcqlQueryDto dcqlQuery = new DcqlQueryDto(List.of(), null);
+
+        when(cacheService.getIdentityTrustStatement(VERIFIER_DID)).thenReturn(idTs);
+        when(cacheService.getProtectedVerificationAuthorizationTrustStatements(VERIFIER_DID)).thenReturn(List.of());
+        when(managementEntity.getVqpsQueryHash()).thenReturn("query-hash");
+
+        VqpsRepository vqpsRepository = mock(VqpsRepository.class);
+        when(vqpsRepository.findById("query-hash")).thenReturn(Optional.of(Vqps.builder()
+                .queryHash("query-hash")
+                .scope("com.example.test_scope")
+                .jwt(vqpsJwt)
+                .expiresAt(Instant.now().plusSeconds(3600).getEpochSecond())
+                .build()));
+
+        // vqPS signature validation fails
+        doThrow(new JwtValidatorException("bad vqPS signature")).when(validator).validateSignature(eq(vqpsJwt));
+        // idTS validation still succeeds
+        doNothing().when(validator).validateSignature(eq(idTs));
+
+        var serviceWithVqps = new TrustStatementInjectionService(
+                applicationProperties, cacheService, validator, Optional.of(vqpsRepository));
+
+        RequestObjectDto result = serviceWithVqps.injectVerifierInfo(
+                RequestObjectDto.builder().dcqlQuery(dcqlQuery).build(), VERIFIER_DID, managementEntity);
+
+        assertThat(result.getDcqlQuery())
+                .as("dcql_query must be preserved even when vqPS signature is invalid")
+                .isSameAs(dcqlQuery);
+        assertThat(result.getVerifierInfo()).hasSize(1)
+                .anySatisfy(entry -> assertThat(entry.getData()).isEqualTo(idTs));
+    }
+
+    @Test
+    void injectVerifierInfo_withMalformedVqPs_skipsVqPsButKeepsDcqlQuery() throws Exception {
+        String idTs = buildJwt(List.of(), Instant.now().plusSeconds(3600));
+        // malformed JWT (not parseable)
+        String malformedVqpsJwt = "not.a.valid.jwt";
+        DcqlQueryDto dcqlQuery = new DcqlQueryDto(List.of(), null);
+
+        when(cacheService.getIdentityTrustStatement(VERIFIER_DID)).thenReturn(idTs);
+        when(cacheService.getProtectedVerificationAuthorizationTrustStatements(VERIFIER_DID)).thenReturn(List.of());
+        when(managementEntity.getVqpsQueryHash()).thenReturn("query-hash");
+
+        VqpsRepository vqpsRepository = mock(VqpsRepository.class);
+        when(vqpsRepository.findById("query-hash")).thenReturn(Optional.of(Vqps.builder()
+                .queryHash("query-hash")
+                .scope("com.example.test_scope")
+                .jwt(malformedVqpsJwt)
+                .expiresAt(Instant.now().plusSeconds(3600).getEpochSecond())
+                .build()));
+
+        var serviceWithVqps = new TrustStatementInjectionService(
+                applicationProperties, cacheService, validator, Optional.of(vqpsRepository));
+
+        RequestObjectDto result = serviceWithVqps.injectVerifierInfo(
+                RequestObjectDto.builder().dcqlQuery(dcqlQuery).build(), VERIFIER_DID, managementEntity);
+
+        assertThat(result.getDcqlQuery())
+                .as("dcql_query must be preserved even when vqPS is malformed")
+                .isSameAs(dcqlQuery);
+        assertThat(result.getVerifierInfo()).hasSize(1)
+                .anySatisfy(entry -> assertThat(entry.getData()).isEqualTo(idTs));
     }
 
     // --- helpers ---

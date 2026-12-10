@@ -29,10 +29,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 
 import java.time.Instant;
-import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 
 import static ch.admin.bj.swiyu.verifier.common.exception.VerificationException.submissionError;
 import static ch.admin.bj.swiyu.verifier.service.management.ManagementMapper.toManagementResponseDto;
@@ -122,7 +119,7 @@ public class ManagementService {
             long verificationExpiresAt = Instant.now().getEpochSecond() + applicationProperties.getVerificationTTL();
             String verifierDid = resolveVerifierDid(request.configuration_override());
             vqpsQueryHash = vqpsRegistrationService.get().getOrRegisterVqps(purpose, request.dcqlQuery(), verificationExpiresAt, verifierDid);
-            log.info("vqPS registered/cached for scope={}", purpose.scope());
+            log.debug("vqPS registered/cached for scope={}", purpose.scope());
         }
         if (vqpsJti != null) {
             var statementCache = trustStatementCacheService.orElseThrow(() ->
@@ -131,11 +128,11 @@ public class ManagementService {
             Instant requiredValidUntil = Instant.now().plusSeconds(applicationProperties.getVerificationTTL());
             var statement = statementCache.getVerificationQueryPublicStatement(vqpsJti, verifierDid, requiredValidUntil)
                     .orElseThrow(() -> new IllegalArgumentException("No valid published vqPS found for JTI " + vqpsJti));
-            Object publishedDcqlQuery = statement.request().get("query");
+            Map<String, Object> publishedDcqlQuery = statement.getParsedStatement().getRequest().getQuery();
             if (!isSameDcqlQuery(publishedDcqlQuery, request.dcqlQuery())) {
                 throw new IllegalArgumentException("The published vqPS DCQL query does not match dcql_query");
             }
-            log.info("Using pre-published vqPS for scope={}", statement.scope());
+            log.debug("Using pre-published vqPS for scope={}", statement.getParsedStatement().getRequest().getScope());
         }
 
         var management = managementTransactionalService.saveNewManagement(
@@ -146,7 +143,7 @@ public class ManagementService {
                 vqpsJti,
                 request.redirectURI()
         );
-        log.info("Created pending verification for id: {}", management.getId());
+        log.debug("Created pending verification for id: {}", management.getId());
         return toManagementResponseDto(management, applicationProperties);
     }
 

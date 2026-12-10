@@ -398,8 +398,7 @@ public class TrustStatementCacheService {
         catch (WebClientResponseException.NotFound
                  | WebClientResponseException.Gone e) {
             log.info("No active vqPS found in the Trust Registry for JTI {}", jti);
-            return new ValidatedPublicStatement(
-                    null, false, TimeUnit.SECONDS.toNanos(cacheProperties.getRequestBackoffSeconds()), null);
+            return new ValidatedPublicStatement();
         }
     }
 
@@ -408,8 +407,7 @@ public class TrustStatementCacheService {
         var statement = statementParser.parse(jwt);
         if (statement.isEmpty() || ! (statement.get() instanceof VerificationQueryPublicStatement)) {
             log.warn("Statement for JTI {} could not be parsed as vqPS", jti);
-            return new ValidatedPublicStatement(
-                    null, false, TimeUnit.SECONDS.toNanos(cacheProperties.getRequestBackoffSeconds()), null);
+            return new ValidatedPublicStatement();
         }
         return new ValidatedPublicStatement(jwt, validationResult.isValid(),
                 validationResult.valditiyWindow(), (VerificationQueryPublicStatement) statement.get());

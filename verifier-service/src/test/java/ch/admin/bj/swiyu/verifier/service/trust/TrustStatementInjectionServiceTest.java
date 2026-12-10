@@ -15,10 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
-import java.util.Date;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -163,14 +160,19 @@ class TrustStatementInjectionServiceTest {
     void injectVerifierInfo_withPublishedVqpsJti_injectsStatementAndUsesScope() {
         UUID jti = UUID.randomUUID();
         String jwt = "published-vqps-jwt";
+        var expiry = Instant.now().plusSeconds(3600);
+        var vqPS = TrustTestUtils.createVQPS(
+                VERIFIER_DID,
+                jti,
+                expiry,
+                "com.example.age",
+                Map.of());
+        var vqPSCacheObject = new ValidatedPublicStatement(jwt, true, expiry.toEpochMilli(), vqPS);
         when(managementEntity.getVqpsJti()).thenReturn(jti);
-        when(managementEntity.getExpiresAt()).thenReturn(Instant.now().plusSeconds(3600).toEpochMilli());
+        when(managementEntity.getExpiresAt()).thenReturn(expiry.toEpochMilli());
         when(cacheService.getVerificationQueryPublicStatement(
                 eq(jti), eq(VERIFIER_DID), any(Instant.class)))
-                .thenReturn(Optional.of(new TrustStatementCacheService.ValidatedVqps(
-                        jwt,
-                        "com.example.age",
-                        java.util.Map.of("type", "DCQL", "scope", "com.example.age", "query", java.util.Map.of()))));
+                .thenReturn(Optional.of(vqPSCacheObject));
 
         var result = injectionService.injectVerifierInfo(
                 RequestObjectDto.builder().dcqlQuery(mock(DcqlQueryDto.class)).build(),

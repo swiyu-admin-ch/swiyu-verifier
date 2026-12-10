@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 # [NEXT]
 
 ## Added
-- Support referencing an already-published verification query public statement by `vqps_jti` when creating a verification `(#478)`
+- Support referencing an already-published verification query public statement by `vqps_jti` when creating a verification `(swiyu-verifier #478)`
 
 ## Changed
 

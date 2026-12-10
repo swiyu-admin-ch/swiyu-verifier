@@ -187,8 +187,11 @@ public class TrustStatementValidator {
     }
 
 
+    /**
+     *
+     * @param isValid flag whether the Trust Statement is valid
+     * @param valditiyWindow The suggested cache validity of the Trust Statement in Nanoseconds
+     */
     public record TrustStatementValidationResult(boolean isValid, long valditiyWindow) {
     }
-
-    public record PublicStatementValidationResult(boolean isValid, long cacheValidityWindow, Instant expiry, String subject){}
 }

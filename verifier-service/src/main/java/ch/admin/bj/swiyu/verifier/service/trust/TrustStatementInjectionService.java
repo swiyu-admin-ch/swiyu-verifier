@@ -165,19 +165,15 @@ public class TrustStatementInjectionService {
     private Optional<String> injectVqPs(List<VerifierInfoEntryDto> verifierInfo, Management managementEntity) {
         UUID jti = managementEntity.getVqpsJti();
         if (jti != null) {
-            var statement = trustStatementCacheService.getVerificationQueryPublicStatement(
+            ValidatedPublicStatement statement = trustStatementCacheService.getVerificationQueryPublicStatement(
                             jti,
                             managementEntity.getConfigurationOverride()
                                     .verifierDidOrDefault(applicationProperties.getClientId()),
                             Instant.ofEpochMilli(managementEntity.getExpiresAt()))
                     .orElseThrow(() -> new IllegalStateException("Published vqPS is unavailable for JTI " + jti));
-            try {
-                trustStatementValidator.validateSignature(statement.jwt());
-            } catch (JwtValidatorException e) {
-                throw new IllegalStateException("Published vqPS signature validation failed for JTI " + jti, e);
-            }
-            verifierInfo.add(VerifierInfoEntryDto.ofJwt(statement.jwt()));
-            return Optional.of(statement.scope());
+            String trustStatementJwt = statement.getTrustStatement().orElseThrow(() -> new IllegalStateException("Published vqPS is unavailable for JTI " + jti));
+            verifierInfo.add(VerifierInfoEntryDto.ofJwt(trustStatementJwt));
+            return Optional.of(statement.getParsedStatement().getRequest().getScope());
         }
 
         String queryHash = managementEntity.getVqpsQueryHash();

@@ -15,6 +15,8 @@ import ch.admin.bj.swiyu.verifier.dto.management.CreateVerificationManagementDto
 import ch.admin.bj.swiyu.verifier.dto.management.ResponseModeTypeDto;
 import ch.admin.bj.swiyu.verifier.dto.management.dcql.DcqlQueryDto;
 import ch.admin.bj.swiyu.verifier.service.trust.TrustStatementCacheService;
+import ch.admin.bj.swiyu.verifier.service.trust.TrustTestUtils;
+import ch.admin.bj.swiyu.verifier.service.trust.ValidatedPublicStatement;
 import com.nimbusds.jose.*;
 import com.nimbusds.jose.crypto.ECDHDecrypter;
 import com.nimbusds.jose.crypto.ECDHEncrypter;
@@ -30,7 +32,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import java.net.URI;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -95,17 +99,13 @@ class ManagementServiceTest {
         var dcqlQuery = mock(DcqlQuery.class);
         var requestDto = createRequestDto(ResponseModeTypeDto.DIRECT_POST, dcqlQueryDto, jti);
         var statementCache = mock(TrustStatementCacheService.class);
+        var vqPS = TrustTestUtils.createVQPS("did:webvh:example.com:verifier", jti, Instant.now().plusSeconds(3600), "com.example.age", Map.of("credentials", List.of()));
+        var cachedVQPS = new ValidatedPublicStatement("jwt", true, 200, vqPS);
         when(applicationProperties.getClientId()).thenReturn("did:webvh:example.com:verifier");
         when(applicationProperties.getVerificationTTL()).thenReturn(300);
         when(statementCache.getVerificationQueryPublicStatement(
                 eq(jti), eq("did:webvh:example.com:verifier"), any()))
-                .thenReturn(Optional.of(new TrustStatementCacheService.ValidatedVqps(
-                        "jwt",
-                        "com.example.age",
-                        java.util.Map.of(
-                                "type", "DCQL",
-                                "scope", "com.example.age",
-                                "query", java.util.Map.of("credentials", List.of())))));
+                .thenReturn(Optional.of(cachedVQPS));
         service = new ManagementService(
                 applicationProperties,
                 new ManagementTransactionalService(repository, applicationProperties),
@@ -141,13 +141,12 @@ class ManagementServiceTest {
         var requestDto = createRequestDto(ResponseModeTypeDto.DIRECT_POST, dcqlQueryDto, jti);
         var statementCache = mock(TrustStatementCacheService.class);
         when(applicationProperties.getClientId()).thenReturn("did:webvh:example.com:verifier");
+        var vqPS = TrustTestUtils.createVQPS("did:webvh:example.com:verifier", jti, Instant.now().plusSeconds(3600), "com.example.age", publishedQuery);
+        var cachedVQPS = new ValidatedPublicStatement("jwt", true, 200, vqPS);
         when(applicationProperties.getVerificationTTL()).thenReturn(300);
         when(statementCache.getVerificationQueryPublicStatement(
                 eq(jti), eq("did:webvh:example.com:verifier"), any()))
-                .thenReturn(Optional.of(new TrustStatementCacheService.ValidatedVqps(
-                        "jwt",
-                        "com.example.age",
-                        java.util.Map.of("type", "DCQL", "scope", "com.example.age", "query", publishedQuery))));
+                .thenReturn(Optional.of(cachedVQPS));
         service = new ManagementService(
                 applicationProperties,
                 new ManagementTransactionalService(repository, applicationProperties),
@@ -175,18 +174,13 @@ class ManagementServiceTest {
         var dcqlQueryDto = new DcqlQueryDto(List.of(), null);
         var requestDto = createRequestDto(ResponseModeTypeDto.DIRECT_POST, dcqlQueryDto, jti);
         var statementCache = mock(TrustStatementCacheService.class);
+        var vqPS = TrustTestUtils.createVQPS("did:webvh:example.com:verifier", jti, Instant.now().plusSeconds(3600), "com.example.age", Map.of("id", "different-query"));
+        var cachedVQPS = new ValidatedPublicStatement("jwt", true, 200, vqPS);
         when(applicationProperties.getClientId()).thenReturn("did:webvh:example.com:verifier");
         when(applicationProperties.getVerificationTTL()).thenReturn(300);
         when(statementCache.getVerificationQueryPublicStatement(
                 eq(jti), eq("did:webvh:example.com:verifier"), any()))
-                .thenReturn(Optional.of(new TrustStatementCacheService.ValidatedVqps(
-                        "jwt",
-                        "com.example.age",
-                        java.util.Map.of(
-                                "type", "DCQL",
-                                "scope", "com.example.age",
-                                "query", java.util.Map.of(
-                                        "credentials", List.of(java.util.Map.of("id", "different-query")))))));
+                .thenReturn(Optional.of(cachedVQPS));
         service = new ManagementService(
                 applicationProperties,
                 new ManagementTransactionalService(repository, applicationProperties),

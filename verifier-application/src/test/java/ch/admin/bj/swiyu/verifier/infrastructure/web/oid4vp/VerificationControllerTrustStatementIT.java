@@ -421,11 +421,11 @@ class VerificationControllerTrustStatementIT extends AbstractVerificationControl
         assertThat(dataClaims).containsExactlyInAnyOrder(idTsJwt, pvaTsJwt);
 
         assertThat(responseJwt.getJWTClaimsSet().getStringClaim("scope"))
-                .as("scope must never be sent")
+                .as("scope must not be sent when a vqPS is expired")
                 .isNull();
         var dcqlQuery = (Map<String, Object>) responseJwt.getJWTClaimsSet().getClaim("dcql_query");
         assertThat(dcqlQuery)
-                .as("the complete dcql_query must always be present, wiht valid vqPS")
+                .as("the complete dcql_query must always be present, even when vqPS is expired")
                 .containsKey("credentials");
     }
 
@@ -532,9 +532,46 @@ class VerificationControllerTrustStatementIT extends AbstractVerificationControl
         assertThat(responseJwt.getJWTClaimsSet().getStringClaim("scope"))
                 .as("scope must not be sent when a vqPS signature is invalid")
                 .isNull();
+        var dcqlQuery = (Map<String, Object>) responseJwt.getJWTClaimsSet().getClaim("dcql_query");
+        assertThat(dcqlQuery)
+                .as("the complete dcql_query must always be present, even when vqPS signature is invalid")
+                .containsKey("credentials");
     }
 
     // --- helpers ---
+
+    /**
+     * Builds a vqPS JWT using the provided signing key (instead of generating a new one).
+     * Used to create a vqPS with a known-invalid signature for testing.
+     */
+    private String buildSignedVqpsJwtWithKey(String scope, Instant expiresAt, ECKey ecKey) throws Exception {
+        Map<String, Object> dcqlQuery = Map.of(
+                "credentials", List.of(Map.of(
+                        "id", "cred1",
+                        "format", DcqlTestHelper.DC_SD_JWT_CREDENTIAL_FORMAT,
+                        "meta", Map.of("vct_values", List.of("https://example.com/vct/v1")),
+                        "claims", List.of(
+                                Map.of("path", List.of("last_name")),
+                                Map.of("path", List.of("first_name"))
+                        )
+                ))
+        );
+
+        SignedJWT vqpsJwt = new VqPsBuilder()
+                .withKid(TRUST_REGISTRY_KID)
+                .withSubject(VERIFIER_SUBJECT_DID)
+                .withValidity(Instant.now(), expiresAt)
+                .withJti(UUID.randomUUID().toString())
+                .addPurposeName("Test Verification", "en")
+                .addPurposeName("Testverifikation", "de-CH")
+                .addPurposeDesc("This is a test verification.", "en")
+                .addPurposeDesc("Dies ist eine Testverifikation.", "de-CH")
+                .withRequest(scope, dcqlQuery)
+                .build();
+
+        vqpsJwt.sign(new ECDSASigner(ecKey));
+        return vqpsJwt.serialize();
+    }
 
     /**
      * Builds a signed {@code idTS} JWT using the given EC key.

@@ -31,6 +31,7 @@ public class DidResolverFacade implements KeyResolver {
     /**
      * @param keyId full did:webvh including #fragment indicating the verification method
      * @return JWK fetched from the did document
+     * @throws DidResolverException if the DID resolution fails
      */
     @Cacheable(JWK_CACHE)
     public JWK resolveKey(String keyId) {

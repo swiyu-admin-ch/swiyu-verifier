@@ -3,6 +3,7 @@ package ch.admin.bj.swiyu.verifier.service.trust.pact;
 import au.com.dius.pact.consumer.MockServer;
 import ch.admin.bj.swiyu.core.trust.client.api.Statements20Api;
 import ch.admin.bj.swiyu.core.trust.client.invoker.ApiClient;
+import ch.admin.bj.swiyu.tsverifier.statement.StatementParser;
 import ch.admin.bj.swiyu.verifier.common.config.CacheProperties;
 import ch.admin.bj.swiyu.verifier.common.config.TrustRegistryProperties;
 import ch.admin.bj.swiyu.verifier.service.trust.CacheMaintenanceService;
@@ -59,6 +60,7 @@ final class TrustRegistryConsumerPactSupport {
                 properties,
                 mock(CacheMaintenanceService.class),
                 trustStatementValidator,
-                new CacheProperties());
+                new CacheProperties(),
+                new StatementParser());
     }
 }

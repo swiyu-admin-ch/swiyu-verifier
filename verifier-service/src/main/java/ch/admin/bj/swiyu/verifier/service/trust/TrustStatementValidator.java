@@ -20,6 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.text.ParseException;
+import java.time.Instant;
 import java.util.Objects;
 
 import org.apache.commons.lang3.StringUtils;
@@ -63,6 +64,41 @@ public class TrustStatementValidator {
 
 
 
+    public TrustStatementValidationResult publicStatementValidityWindow(String jwtString, String jti) {
+        if (jwtString == null) {
+            return new TrustStatementValidationResult(false, 0);
+        }
+        try {
+            // Get all required parts & verify them
+            String trustStatementResolutionURL = trustStatementDidJwtValidator.getAndValidateResolutionUrl(jwtString);
+            String trustStatementDID = trustStatementDidJwtValidator.getDidString(jwtString);
+            log.debug("Public statement with jti {} allowlist check passed - DID: {}, URL: {}", jti, trustStatementDID, trustStatementResolutionURL);
+
+            String trustStatementKID = didKidParser.extractKidFromHeader(jwtString);
+            SignedJWT trustStatementJWT = SignedJWT.parse(jwtString);
+            JWK trustStatementJWK = keyLoader.resolveKey(trustStatementKID);
+            trustStatementDidJwtValidator.validateJwt(jwtString, trustStatementJWK);
+            log.debug("Public statement with jti {}  validation passed - DID: {}, URL: {}", jti, trustStatementDID, trustStatementResolutionURL);
+
+            // Compute TTL in Nanoseconds
+            // Public Statements cannot be revoked through status - thus it could theoretically be cached until expiry time is reached
+            // In case a public statement key
+            long minimumTimeoutNs = Long.MAX_VALUE;
+            minimumTimeoutNs = TimeUtil.minNanosUntilExpiry(minimumTimeoutNs, trustStatementJWT.getJWTClaimsSet().getExpirationTime());
+            // Subtract the clock skew from expiration time to ensure that we fetch sufficiently soon the new Public Statement
+            var clockSkewBufferNs = TimeUtil.secondsToNanos(trustRegistryProperties.getClockSkewBufferSeconds());
+            minimumTimeoutNs = Math.max(0, minimumTimeoutNs - clockSkewBufferNs);
+            minimumTimeoutNs = TimeUtil.minWithNullable(minimumTimeoutNs, TimeUtil.secondsToNanos(trustRegistryProperties.getMaxCacheTtlSeconds()));
+            log.debug("Public statement with jti {} time validation completed - Cache TTL {} - DID: {}, URL: {}", jti, minimumTimeoutNs, trustStatementDID, trustStatementResolutionURL);
+
+
+            // If we reached this point the status list state hold the information whether the trust statement can be used. Either way we should not reprocess it until the timeout is through
+            return new TrustStatementValidationResult(true, minimumTimeoutNs);
+        } catch (ParseException e) {
+            log.info("Malformed or invalid Public Statement detected: {} - Ignoring it", jwtString, e);
+            return new TrustStatementValidationResult(false, TimeUtil.secondsToNanos(cacheProperties.getRequestBackoffSeconds()));
+        }
+    }
 
     /**
      * Validates the Trust Statement JWT and (if any) associated Status Lists. Computes the validity window 
@@ -107,7 +143,7 @@ public class TrustStatementValidator {
             long minimumTimeoutNs = Long.MAX_VALUE;
             minimumTimeoutNs = TimeUtil.minNanosUntilExpiry(minimumTimeoutNs, TimeUtil.secondsToNanos(statusList.getExp()));
             minimumTimeoutNs = TimeUtil.minNanosUntilExpiry(minimumTimeoutNs, trustStatementJWT.getJWTClaimsSet().getExpirationTime());
-            // Substract the clock skew from expiration time to ensure that we fetch sufficiently soon the new Trust Statement
+            // Subtract the clock skew from expiration time to ensure that we fetch sufficiently soon the new Trust Statement
             var clockSkewBufferNs = TimeUtil.secondsToNanos(trustRegistryProperties.getClockSkewBufferSeconds());
             minimumTimeoutNs = Math.max(0, minimumTimeoutNs - clockSkewBufferNs);
             minimumTimeoutNs = TimeUtil.minWithNullable(minimumTimeoutNs, TimeUtil.secondsToNanos(statusList.getTtl()));
@@ -151,6 +187,11 @@ public class TrustStatementValidator {
     }
 
 
+    /**
+     *
+     * @param isValid flag whether the Trust Statement is valid
+     * @param valditiyWindow The suggested cache validity of the Trust Statement in Nanoseconds
+     */
     public record TrustStatementValidationResult(boolean isValid, long valditiyWindow) {
     }
 }

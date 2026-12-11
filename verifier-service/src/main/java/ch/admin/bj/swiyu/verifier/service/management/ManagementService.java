@@ -1,5 +1,6 @@
 package ch.admin.bj.swiyu.verifier.service.management;
 
+import ch.admin.bj.swiyu.tsverifier.statement.VerificationQueryPublicStatement;
 import ch.admin.bj.swiyu.verifier.common.config.ApplicationProperties;
 import ch.admin.bj.swiyu.verifier.common.exception.ProcessClosedException;
 import ch.admin.bj.swiyu.verifier.common.exception.VerificationErrorResponseCode;
@@ -8,12 +9,16 @@ import ch.admin.bj.swiyu.verifier.domain.VerificationResultData;
 import ch.admin.bj.swiyu.verifier.domain.management.Management;
 import ch.admin.bj.swiyu.verifier.domain.management.ResponseModeType;
 import ch.admin.bj.swiyu.verifier.domain.management.ResponseSpecification;
+import ch.admin.bj.swiyu.verifier.domain.management.dcql.DcqlQuery;
 import ch.admin.bj.swiyu.verifier.dto.VerificationPresentationRejectionDto;
 import ch.admin.bj.swiyu.verifier.dto.VerificationPresentationResponseDto;
 import ch.admin.bj.swiyu.verifier.dto.management.ConfigurationOverrideDto;
 import ch.admin.bj.swiyu.verifier.dto.management.CreateVerificationManagementDto;
 import ch.admin.bj.swiyu.verifier.dto.management.ManagementResponseDto;
 import ch.admin.bj.swiyu.verifier.dto.management.ResponseModeTypeDto;
+import ch.admin.bj.swiyu.verifier.dto.management.dcql.DcqlQueryDto;
+import ch.admin.bj.swiyu.verifier.service.trust.TrustStatementCacheService;
+import ch.admin.bj.swiyu.verifier.service.trust.ValidatedPublicStatement;
 import ch.admin.bj.swiyu.verifier.service.vqps.VqpsRegistrationService;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWEAlgorithm;
@@ -24,9 +29,12 @@ import jakarta.annotation.Nullable;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -38,8 +46,8 @@ import static ch.admin.bj.swiyu.verifier.service.management.ManagementMapper.uri
  * Service responsible for verification management lifecycle operations.
  *
  * <p>Orchestrates creation, retrieval, and state transitions of {@link Management} entities.
- * On creation, optionally triggers On-the-Fly vqPS registration when a {@code verification_purpose}
- * is provided in the request</p>
+ * On creation, optionally registers a vqPS from {@code verification_purpose} or resolves a
+ * pre-published vqPS referenced by {@code vqps_jti}.</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -53,6 +61,11 @@ public class ManagementService {
      * Optional vqPS registration service, active only when TMS Authoring URL is configured.
      */
     private final Optional<VqpsRegistrationService> vqpsRegistrationService;
+
+    /**
+     * Optional Trust Registry access for resolving pre-published vqPS statements.
+     */
+    private final Optional<TrustStatementCacheService> trustStatementCacheService;
 
     /**
      * Retrieves an active management entity by its ID.
@@ -91,10 +104,10 @@ public class ManagementService {
     /**
      * Creates a new verification management based on the provided request.
      *
-     * <p>If a {@code verification_purpose} is present and the vqPS service is active,
-     * the DCQL query is registered at the TMS and the resulting vqPS JWT is cached
-     * in the database. The scope is stored on the Management entity so that the
-     * request object service can inject the vqPS into the Authorization Request.</p>
+     * <p>If {@code verification_purpose} is present and the vqPS authoring service is active,
+     * the DCQL query is registered at the TMS. Alternatively, {@code vqps_jti} resolves an
+     * already-published statement through the Trust Registry. The reference is stored on the
+     * Management entity for injection into the Authorization Request.</p>
      *
      * @param request the DTO containing creation details
      * @return the ManagementResponseDto for the created management
@@ -102,28 +115,63 @@ public class ManagementService {
     public ManagementResponseDto createVerificationManagement(CreateVerificationManagementDto request) {
         CreateVerificationManagementValidator.validate(request);
 
-        var dcqlQuery = DcqlMapper.toDcqlQuery(request.dcqlQuery());
+        DcqlQuery dcqlQuery = DcqlMapper.toDcqlQuery(request.dcqlQuery());
         dcqlQuery.addTrustedAuthorityDids(request.acceptedIssuerDids());
-        var responseSpecificationBuilder = createResponseSpecificationBuilder(request.responseMode());
+        ResponseSpecification responseSpecification = createResponseSpecificationBuilder(request.responseMode()).build();
 
         String vqpsQueryHash = null;
+        UUID vqpsJti = request.vqpsJti();
         if (request.verificationPurpose() != null && vqpsRegistrationService.isPresent()) {
             var purpose = request.verificationPurpose();
             long verificationExpiresAt = Instant.now().getEpochSecond() + applicationProperties.getVerificationTTL();
             String verifierDid = resolveVerifierDid(request.configuration_override());
             vqpsQueryHash = vqpsRegistrationService.get().getOrRegisterVqps(purpose, request.dcqlQuery(), verificationExpiresAt, verifierDid);
-            log.info("vqPS registered/cached for scope={}", purpose.scope());
+            log.debug("vqPS registered/cached for scope={}", purpose.scope());
+        }
+        if (vqpsJti != null) {
+            TrustStatementCacheService statementCache = trustStatementCacheService.orElseThrow(() ->
+                    new IllegalStateException("Trust Registry API must be configured to use vqps_jti"));
+            String verifierDid = resolveVerifierDid(request.configuration_override());
+            Instant requiredValidUntil = Instant.now().plusSeconds(applicationProperties.getVerificationTTL());
+            ValidatedPublicStatement statement = statementCache.getVerificationQueryPublicStatement(vqpsJti, verifierDid, requiredValidUntil)
+                    .orElseThrow(() -> new IllegalArgumentException("No valid published vqPS found for JTI " + vqpsJti));
+            VerificationQueryPublicStatement parsedStatement = statement.getParsedStatement().orElseThrow();
+            Map<String, Object> publishedDcqlQuery = parsedStatement.getRequest().getQuery();
+            if (!isSameDcqlQuery(publishedDcqlQuery, request.dcqlQuery())) {
+                throw new IllegalArgumentException("The published vqPS DCQL query does not match dcql_query");
+            }
+            log.debug("Using pre-published vqPS for scope={}", parsedStatement.getRequest().getScope());
         }
 
-        var management = managementTransactionalService.saveNewManagement(
+        Management management = managementTransactionalService.saveNewManagement(
                 dcqlQuery,
                 request,
-                responseSpecificationBuilder,
+                responseSpecification,
                 vqpsQueryHash,
+                vqpsJti,
                 request.redirectURI()
         );
-        log.info("Created pending verification for id: {}", management.getId());
+        log.debug("Created pending verification for id: {}", management.getId());
         return toManagementResponseDto(management, applicationProperties);
+    }
+
+    /**
+     * Compares the published and requested DCQL queries after parsing both from JSON with the same
+     * mapper. Comparing the raw structures fails for numbers (e.g. array indices in claim paths),
+     * since the vqPS claims are parsed by Nimbus as {@code Long} while Jackson binds {@code Integer}.
+     */
+    private static boolean isSameDcqlQuery(Object publishedDcqlQuery, DcqlQueryDto requestedDcqlQuery) {
+        try {
+            return Objects.equals(toNormalizedDcqlQuery(publishedDcqlQuery), toNormalizedDcqlQuery(requestedDcqlQuery));
+        } catch (JacksonException e) {
+            log.info("Published vqPS DCQL query cannot be mapped to a DCQL query: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    private static DcqlQueryDto toNormalizedDcqlQuery(Object dcqlQuery) {
+        var mapper = ManagementMapper.OBJECT_MAPPER;
+        return mapper.readValue(mapper.writeValueAsString(dcqlQuery), DcqlQueryDto.class);
     }
 
 

@@ -998,6 +998,10 @@ components:
           description: "Optional transparency metadata for registration at the TMS.\
             \ When present, the verifier registers the DCQL query and injects the\
             \ resulting vqPS into subsequent Authorization Requests."
+        vqps_jti:
+          type: string
+          format: uuid
+          description: JTI of an already-published vqPS. Mutually exclusive with verification_purpose.
         redirect_uri:
           type: string
           format: uri

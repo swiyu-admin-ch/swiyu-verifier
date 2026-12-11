@@ -2,9 +2,10 @@ package ch.admin.bj.swiyu.verifier.service.trust;
 
 import ch.admin.bj.swiyu.core.trust.client.api.Statements20Api;
 import ch.admin.bj.swiyu.core.trust.client.model.PagedModelString;
+import ch.admin.bj.swiyu.tsverifier.statement.StatementParser;
+import ch.admin.bj.swiyu.tsverifier.statement.VerificationQueryPublicStatement;
 import ch.admin.bj.swiyu.verifier.common.config.CacheProperties;
 import ch.admin.bj.swiyu.verifier.common.config.TrustRegistryProperties;
-
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
@@ -12,21 +13,25 @@ import jakarta.annotation.Nullable;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
 import org.jspecify.annotations.NonNull;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 /**
  * Service that fetches and caches Trust Protocol 2.0 trust statements
- * ({@code idTS} and {@code pvaTS})
+ * ({@code idTS}, {@code pvaTS}, and {@code vqPS})
  * from the Trust Registry sidechannel API.
  *
  * <p>
@@ -74,6 +79,7 @@ public class TrustStatementCacheService {
     private final CacheMaintenanceService cacheMaintenanceService;
 
     private final TrustStatementValidator trustStatementValidator;
+    private final StatementParser statementParser;
 
     /**
      * Cache for {@code idTS} JWTs, keyed by issuer DID.
@@ -96,6 +102,7 @@ public class TrustStatementCacheService {
     private final Cache<String, ValidatedSingleTrustStatement> piTLSCache;
     private final Cache<String, ValidatedSingleTrustStatement> ncTLSCache;
     private final Cache<String, List<ValidatedSingleTrustStatement>> piaTsCache;
+    private final Cache<String, ValidatedSingleTrustStatement> vqpsCache;
 
     /**
      * Constructs the cache service with injected API client and configuration.
@@ -109,7 +116,7 @@ public class TrustStatementCacheService {
     public TrustStatementCacheService(Statements20Api trustStatements20Api,
             TrustRegistryProperties properties,
             CacheMaintenanceService cacheMaintenanceService,
-            TrustStatementValidator trustStatementValidator, CacheProperties cacheProperties) {
+            TrustStatementValidator trustStatementValidator, CacheProperties cacheProperties, StatementParser statementParser) {
         this.trustStatements20Api = trustStatements20Api;
         this.properties = properties;
         this.cacheMaintenanceService = cacheMaintenanceService;
@@ -120,6 +127,8 @@ public class TrustStatementCacheService {
         this.piTLSCache = buildTrustStatementCache();
         this.ncTLSCache = buildTrustStatementCache();
         this.piaTsCache = buildTrustStatementListCache();
+        this.vqpsCache = buildTrustStatementCache();
+        this.statementParser = statementParser;
     }
 
     /**
@@ -175,21 +184,21 @@ public class TrustStatementCacheService {
     @Nullable
     public String getIdentityTrustStatement(String did) {
         ValidatedSingleTrustStatement cached = idTsCache.get(did, this::fetchIdentityTrustStatement);
-        return cached != null && cached.trustStatement.isPresent() && cached.valid ? cached.trustStatement.orElse(null) : null;
+        return cached != null && cached.getTrustStatement().isPresent() && cached.isValid() ? cached.getTrustStatement().orElse(null) : null;
     }
 
     @Nullable
     public String getProtectedIssuanceTrustListStatement() {
         ValidatedSingleTrustStatement cached = piTLSCache.get(ACTIVE_TRUST_LIST_STATEMENT,
                 k -> this.fetchProtectedIssuanceTrustListStatement());
-        return cached != null && cached.trustStatement.isPresent() && cached.valid ? cached.trustStatement.orElse(null) : null;
+        return cached != null && cached.getTrustStatement().isPresent() && cached.isValid() ? cached.getTrustStatement().orElse(null) : null;
     }
 
     @Nullable
     public String getNonComplianceTrustListStatement() {
         ValidatedSingleTrustStatement cached = ncTLSCache.get(ACTIVE_TRUST_LIST_STATEMENT,
                 k -> this.fetchNonComplianceTrustListStatement());
-        return cached != null && cached.trustStatement.isPresent() && cached.valid ? cached.trustStatement.orElse(null) : null;
+        return cached != null && cached.getTrustStatement().isPresent() && cached.isValid() ? cached.getTrustStatement().orElse(null) : null;
     }
 
     /**
@@ -220,7 +229,7 @@ public class TrustStatementCacheService {
             return List.of();
         }
         return statements
-                .stream().map(vts -> vts.trustStatement)
+                .stream().map(vts -> vts.getTrustStatement())
                 .filter(ts -> ts.isPresent())
                 .map(ts -> ts.get()).toList();
     }
@@ -231,9 +240,56 @@ public class TrustStatementCacheService {
             return List.of();
         }
         return statements
-                .stream().map(vts -> vts.trustStatement)
+                .stream().map(vts -> vts.getTrustStatement())
                 .filter(ts -> ts.isPresent())
                 .map(ts -> ts.get()).toList();
+    }
+
+    /**
+     * Retrieves and validates a published vqPS by its JTI.
+     *
+     * @param jti                the published statement identifier
+     * @param verifierDid        the effective verifier DID expected in {@code sub}
+     * @param requiredValidUntil the time through which the statement must remain valid
+     * @return the validated statement, or empty when it is unavailable or invalid
+     */
+    public Optional<ValidatedPublicStatement> getVerificationQueryPublicStatement(
+            UUID jti, String verifierDid, Instant requiredValidUntil) {
+        if (jti == null || requiredValidUntil == null) {
+            throw new IllegalArgumentException("vqPS JTI and required validity deadline are required");
+        }
+        if (StringUtils.isBlank(verifierDid)) {
+            throw new IllegalArgumentException("The effective verifier DID must not be blank");
+        }
+
+        var cached = vqpsCache.get(jti.toString(), this::fetchVerificationQueryPublicStatement);
+        return inputValidatePublicStatement(cached, verifierDid, requiredValidUntil);
+    }
+
+
+    /**
+     * Validates that the statement is a public statement and matches teh required subject did and  valid until
+     *
+     * @param statement the statement to be validated as public statement
+     * @param requiredSubjectDid the did expected to be the subject of the public statement
+     * @param requiredValidUntil the valid until expected to be covered by the statement - the public statement must have an expiry after this instant.
+     * @return Optional.Empty if no statement or a statement of the wrong type is provided
+     * @throws IllegalArgumentException if the statement does not conform the the requirements
+     */
+    private Optional<ValidatedPublicStatement> inputValidatePublicStatement(ValidatedSingleTrustStatement statement, String requiredSubjectDid, Instant requiredValidUntil) {
+        if (! (statement instanceof ValidatedPublicStatement) || !statement.isValid() || statement.getTrustStatement().isEmpty()) {
+            return Optional.empty();
+        }
+        ValidatedPublicStatement cachedStatement = (ValidatedPublicStatement) statement;
+        // Validate that the vqPS statement matches the subject and validity
+        VerificationQueryPublicStatement vqPS = cachedStatement.getParsedStatement().orElseThrow(() -> new IllegalArgumentException("The vqPS could not be successfully parsed"));
+        if (!requiredSubjectDid.equals(vqPS.getSub())) {
+            throw new IllegalArgumentException("The vqPS subject does not match the effective verifier DID");
+        }
+        if (requiredValidUntil.isAfter(Instant.ofEpochSecond(vqPS.getExp()))) {
+            throw new IllegalArgumentException("The vqPS expires before the verification session");
+        }
+        return Optional.of(cachedStatement);
     }
 
     /**
@@ -282,7 +338,7 @@ public class TrustStatementCacheService {
             return validateTrustStatement(jwt);
         } catch (RuntimeException e) {
             log.warn("Failed to fetch piTLS", e.getMessage());
-            return new ValidatedSingleTrustStatement(Optional.empty(), false, 0);
+            return new ValidatedSingleTrustStatement(null, false, 0);
         }
     }
 
@@ -295,7 +351,7 @@ public class TrustStatementCacheService {
             return validateTrustStatement(jwt);
         } catch (RuntimeException e) {
             log.warn("Failed to fetch idTS for issuer {}", e.getMessage());
-            return new ValidatedSingleTrustStatement(Optional.empty(), false, 0);
+            return new ValidatedSingleTrustStatement(null, false, 0);
         }
     }
 
@@ -318,7 +374,7 @@ public class TrustStatementCacheService {
             List<String> jwts = trustStatements20Api.getNewestPvaTS(verifierDid, null).block();
             return jwts.stream()
                     .map(this::validateTrustStatement)
-                    .filter(vts -> vts.valid)
+                    .filter(vts -> vts.isValid())
                     .toList();
         } catch (RuntimeException e) {
             log.warn("An error occured while fetching pvaTS for verifier {}: {}", verifierDid, e.getMessage());
@@ -331,7 +387,7 @@ public class TrustStatementCacheService {
             List<String> jwts = trustStatements20Api.getNewestPiaTS(issuerDid, null).block();
             return jwts.stream()
                     .map(this::validateTrustStatement)
-                    .filter(vts -> vts.valid)
+                    .filter(vts -> vts.isValid())
                     .toList();
         } catch (RuntimeException e) {
             log.warn("An error occured while fetching piaTS for issuer {}: {}", issuerDid, e.getMessage());
@@ -339,9 +395,35 @@ public class TrustStatementCacheService {
         }
     }
 
+    private ValidatedPublicStatement fetchVerificationQueryPublicStatement(String jti) {
+        try {
+            String jwt = trustStatements20Api.getVqPS(UUID.fromString(jti)).block();
+            if (jwt == null) {
+                log.warn("No vqPS found in the Trust Registry for JTI {}", jti);
+            }
+            return validatePublicStatement(jwt, jti);
+        }
+        catch (WebClientResponseException.NotFound
+                 | WebClientResponseException.Gone e) {
+            log.info("No active vqPS found in the Trust Registry for JTI {}", jti);
+            return new ValidatedPublicStatement();
+        }
+    }
+
+    private ValidatedPublicStatement validatePublicStatement(String jwt, String jti) {
+        var validationResult = trustStatementValidator.publicStatementValidityWindow(jwt, jti);
+        var statement = statementParser.parse(jwt);
+        if (statement.isEmpty() || ! (statement.get() instanceof VerificationQueryPublicStatement)) {
+            log.warn("Statement for JTI {} could not be parsed as vqPS", jti);
+            return new ValidatedPublicStatement();
+        }
+        return new ValidatedPublicStatement(jwt, validationResult.isValid(),
+                validationResult.valditiyWindow(), (VerificationQueryPublicStatement) statement.get());
+    }
+
     private ValidatedSingleTrustStatement validateTrustStatement(String tsJWT) {
         var validationResult = trustStatementValidator.trustStatementValidityWindow(tsJWT);
-        return new ValidatedSingleTrustStatement(Optional.ofNullable(tsJWT), validationResult.isValid(),
+        return new ValidatedSingleTrustStatement(tsJWT, validationResult.isValid(),
                 validationResult.valditiyWindow());
     }
 
@@ -376,7 +458,7 @@ public class TrustStatementCacheService {
             }
 
             private long getValidTtlOrBackoff(ValidatedSingleTrustStatement value) {
-                return value.valid ? value.ttl : TimeUnit.SECONDS.toNanos(cacheProperties.getRequestBackoffSeconds());
+                return value.isValid() ? value.getTtl() : TimeUnit.SECONDS.toNanos(cacheProperties.getRequestBackoffSeconds());
             }
         };
     }
@@ -426,15 +508,12 @@ public class TrustStatementCacheService {
              */
             private long getValidTtlOrBackoff(List<ValidatedSingleTrustStatement> value) {
                 return value.stream()
-                        .filter(v -> v.valid)
-                        .mapToLong(v -> v.ttl)
+                        .filter(v -> v.isValid())
+                        .mapToLong(v -> v.getTtl())
                         .min()
                         .orElse(TimeUnit.SECONDS.toNanos(cacheProperties.getRequestBackoffSeconds()));
             }
 
         };
-    }
-
-    public record ValidatedSingleTrustStatement(@NonNull Optional<String> trustStatement, boolean valid, long ttl) {
     }
 }

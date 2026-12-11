@@ -1,10 +1,12 @@
 package ch.admin.bj.swiyu.verifier.service.trust;
 
 import ch.admin.bj.swiyu.core.trust.client.api.Statements20Api;
+import ch.admin.bj.swiyu.tsverifier.statement.StatementParser;
+import ch.admin.bj.swiyu.tsverifier.statement.VerificationQueryPublicStatement;
 import ch.admin.bj.swiyu.verifier.common.config.CacheProperties;
 import ch.admin.bj.swiyu.verifier.common.config.TrustRegistryProperties;
 import ch.admin.bj.swiyu.verifier.service.trust.TrustStatementValidator.TrustStatementValidationResult;
-
+import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.MACSigner;
@@ -17,8 +19,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
-import java.util.Date;
-import java.util.List;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,6 +41,7 @@ class TrustStatementCacheServiceTest {
     private Statements20Api trustProtocol20Api;
     private TrustStatementCacheService cacheService;
     private TrustStatementValidator statementValidator;
+    private StatementParser statementParser;
 
     @BeforeEach
     void setUp() {
@@ -53,13 +55,17 @@ class TrustStatementCacheServiceTest {
         properties.setMaxCacheSize(100);
         properties.setClockSkewBufferSeconds(0);
         properties.setMaxCacheTtlSeconds(0); // no cap in tests
+        properties.setVqpsExpiryBufferSeconds(0);
+        statementParser = mock(StatementParser.class);
+        when(statementParser.parse(anyString())).thenReturn(Optional.empty());
 
         cacheService = new TrustStatementCacheService(
                 trustProtocol20Api,
                 properties,
                 cacheMaintenanceService,
                 statementValidator,
-                cacheProperties
+                cacheProperties,
+                statementParser
         );
         
         // By Default accept trust statements in these tests with 5 minutes TTL to allow debugging
@@ -163,6 +169,57 @@ class TrustStatementCacheServiceTest {
     }
 
     @Test
+    void getVerificationQueryPublicStatement_whenJtiAndSubjectMatch_returnsCachedStatement() throws Exception {
+        UUID jti = UUID.randomUUID();
+        String jwt = "mockJwt";
+        var vqPS = TrustTestUtils.createVQPS(VERIFIER_DID, jti, Instant.now().plusSeconds(3600), "com.example.age", Map.of());
+        when(statementValidator.publicStatementValidityWindow(jwt, jti.toString())).thenReturn(new TrustStatementValidationResult(true, TimeUnit.SECONDS.toNanos(3600)));
+        when(statementParser.parse(jwt)).thenReturn(Optional.of(vqPS));
+        when(trustProtocol20Api.getVqPS(jti)).thenReturn(Mono.just(jwt));
+
+        var first = cacheService.getVerificationQueryPublicStatement(jti, VERIFIER_DID, Instant.now());
+        var second = cacheService.getVerificationQueryPublicStatement(jti, VERIFIER_DID, Instant.now());
+
+        assertThat(first)
+                .get()
+                .extracting(ValidatedPublicStatement::getParsedStatement)
+                .extracting(Optional::get)
+                .extracting(VerificationQueryPublicStatement::getRequest)
+                .extracting(VerificationQueryPublicStatement.VerificationRequestObject::getScope)
+                .isEqualTo("com.example.age");
+        verify(trustProtocol20Api, times(1)).getVqPS(jti);
+        assertThat(second).isEqualTo(first);
+    }
+
+    @Test
+    void getVerificationQueryPublicStatement_whenSubjectDoesNotMatch_throws() throws Exception {
+        UUID jti = UUID.randomUUID();
+        String jwt = "mockJwt";
+        var vqPS = TrustTestUtils.createVQPS("did:webvh:another-verifier", jti, Instant.now().plusSeconds(3600), "com.example.age", Map.of());
+        when(trustProtocol20Api.getVqPS(jti)).thenReturn(Mono.just(jwt));
+        when(statementValidator.publicStatementValidityWindow(jwt, jti.toString())).thenReturn(new TrustStatementValidationResult(true, 3600));
+        when(statementParser.parse(jwt)).thenReturn(Optional.of(vqPS));
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> cacheService.getVerificationQueryPublicStatement(jti, VERIFIER_DID, Instant.now()));
+    }
+
+    @Test
+    void getVerificationQueryPublicStatement_whenExpiresBeforeRequiredDeadline_throws() throws Exception {
+        UUID jti = UUID.randomUUID();
+        String jwt = "mockJwt";
+        var vqPS = TrustTestUtils.createVQPS(VERIFIER_DID, jti, Instant.now().plusSeconds(60), "com.example.age", Map.of());
+        when(statementValidator.publicStatementValidityWindow(jwt, jti.toString())).thenReturn(new TrustStatementValidationResult(true, 3600));
+        when(trustProtocol20Api.getVqPS(jti)).thenReturn(Mono.just(jwt));
+        when(statementParser.parse(jwt)).thenReturn(Optional.of(vqPS));
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> cacheService.getVerificationQueryPublicStatement(
+                        jti, VERIFIER_DID, Instant.now().plusSeconds(120)));
+    }
+
+    @Test
     void invalidateAllTrustStatements_whenCalled_thenSubsequentFetchHitsApi() throws Exception {
         String jwt = buildJwt(List.of("birth_date"), Instant.now().plusSeconds(3600));
         when(trustProtocol20Api.getNewestPvaTS(eq(VERIFIER_DID), isNull()))
@@ -231,6 +288,18 @@ class TrustStatementCacheServiceTest {
                 .expirationTime(Date.from(exp))
                 .build();
         SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+        jwt.sign(new MACSigner(HMAC_SECRET));
+        return jwt.serialize();
+    }
+
+    private static String buildVqpsJwt(UUID jti, String subject, String scope, Instant exp) throws Exception {
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                .jwtID(jti.toString())
+                .subject(subject)
+                .claim("request", Map.of("type", "DCQL", "scope", scope, "query", Map.of()))
+                .expirationTime(Date.from(exp))
+                .build();
+        SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.HS256).type(new JOSEObjectType("swiyu-verification-query-public-statement+jwt")).build(), claims);
         jwt.sign(new MACSigner(HMAC_SECRET));
         return jwt.serialize();
     }

@@ -14,11 +14,15 @@ import ch.admin.bj.swiyu.verifier.dto.VerificationPresentationRejectionDto;
 import ch.admin.bj.swiyu.verifier.dto.management.CreateVerificationManagementDto;
 import ch.admin.bj.swiyu.verifier.dto.management.ResponseModeTypeDto;
 import ch.admin.bj.swiyu.verifier.dto.management.dcql.DcqlQueryDto;
+import ch.admin.bj.swiyu.verifier.service.trust.TrustStatementCacheService;
+import ch.admin.bj.swiyu.verifier.service.trust.TrustTestUtils;
+import ch.admin.bj.swiyu.verifier.service.trust.ValidatedPublicStatement;
 import com.nimbusds.jose.*;
 import com.nimbusds.jose.crypto.ECDHDecrypter;
 import com.nimbusds.jose.crypto.ECDHEncrypter;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.util.JSONObjectUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,7 +32,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import java.net.URI;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -51,7 +57,7 @@ class ManagementServiceTest {
         repository = mock(ManagementRepository.class);
         applicationProperties = mock(ApplicationProperties.class);
         ManagementTransactionalService managementTransactionalService = new ManagementTransactionalService(repository, applicationProperties);
-        service = new ManagementService(applicationProperties, managementTransactionalService, null);
+        service = new ManagementService(applicationProperties, managementTransactionalService, Optional.empty(), Optional.empty());
     }
 
     @Test
@@ -84,6 +90,106 @@ class ManagementServiceTest {
 
         var error = assertThrows(IllegalArgumentException.class, () -> service.createVerificationManagement(requestDto));
         assertEquals("dcql_query is required", error.getMessage());
+    }
+
+    @Test
+    void createVerificationManagement_withPublishedVqpsJti_persistsJti() {
+        UUID jti = UUID.randomUUID();
+        var dcqlQueryDto = new DcqlQueryDto(List.of(), null);
+        var dcqlQuery = mock(DcqlQuery.class);
+        var requestDto = createRequestDto(ResponseModeTypeDto.DIRECT_POST, dcqlQueryDto, jti);
+        var statementCache = mock(TrustStatementCacheService.class);
+        var vqPS = TrustTestUtils.createVQPS("did:webvh:example.com:verifier", jti, Instant.now().plusSeconds(3600), "com.example.age", Map.of("credentials", List.of()));
+        var cachedVQPS = new ValidatedPublicStatement("jwt", true, 200, vqPS);
+        when(applicationProperties.getClientId()).thenReturn("did:webvh:example.com:verifier");
+        when(applicationProperties.getVerificationTTL()).thenReturn(300);
+        when(statementCache.getVerificationQueryPublicStatement(
+                eq(jti), eq("did:webvh:example.com:verifier"), any()))
+                .thenReturn(Optional.of(cachedVQPS));
+        service = new ManagementService(
+                applicationProperties,
+                new ManagementTransactionalService(repository, applicationProperties),
+                Optional.empty(),
+                Optional.of(statementCache));
+
+        var management = mock(Management.class);
+        var managementCaptor = ArgumentCaptor.forClass(Management.class);
+        when(repository.save(any(Management.class))).thenReturn(management);
+        try (MockedStatic<ManagementMapper> managementMapper = mockStatic(ManagementMapper.class);
+             MockedStatic<DcqlMapper> dcqlMapper = mockStatic(DcqlMapper.class)) {
+            managementMapper.when(() -> ManagementMapper.toManagementResponseDto(any(Management.class), any()))
+                    .thenReturn(mock(ch.admin.bj.swiyu.verifier.dto.management.ManagementResponseDto.class));
+            dcqlMapper.when(() -> DcqlMapper.toDcqlQuery(any(DcqlQueryDto.class))).thenReturn(dcqlQuery);
+
+            service.createVerificationManagement(requestDto);
+        }
+
+        verify(repository).save(managementCaptor.capture());
+        assertThat(managementCaptor.getValue().getVqpsJti()).isEqualTo(jti);
+    }
+
+    @Test
+    void createVerificationManagement_withPublishedVqpsContainingNumbers_persistsJti() throws Exception {
+        UUID jti = UUID.randomUUID();
+        // DCQL allows numbers: array indices in claim paths and numeric claim values
+        String dcqlJson = """
+                {"credentials":[{"id":"c1","format":"dc+sd-jwt","meta":{"vct_values":["vct"]},
+                  "claims":[{"path":["nationalities",0]},{"path":["age"],"values":[18]}]}]}""";
+        var dcqlQueryDto = ManagementMapper.OBJECT_MAPPER.readValue(dcqlJson, DcqlQueryDto.class);
+        // Parsed like the vqPS JWT claims (Nimbus yields Long for JSON numbers)
+        var publishedQuery = JSONObjectUtils.parse(dcqlJson);
+        var requestDto = createRequestDto(ResponseModeTypeDto.DIRECT_POST, dcqlQueryDto, jti);
+        var statementCache = mock(TrustStatementCacheService.class);
+        when(applicationProperties.getClientId()).thenReturn("did:webvh:example.com:verifier");
+        var vqPS = TrustTestUtils.createVQPS("did:webvh:example.com:verifier", jti, Instant.now().plusSeconds(3600), "com.example.age", publishedQuery);
+        var cachedVQPS = new ValidatedPublicStatement("jwt", true, 200, vqPS);
+        when(applicationProperties.getVerificationTTL()).thenReturn(300);
+        when(statementCache.getVerificationQueryPublicStatement(
+                eq(jti), eq("did:webvh:example.com:verifier"), any()))
+                .thenReturn(Optional.of(cachedVQPS));
+        service = new ManagementService(
+                applicationProperties,
+                new ManagementTransactionalService(repository, applicationProperties),
+                Optional.empty(),
+                Optional.of(statementCache));
+
+        var managementCaptor = ArgumentCaptor.forClass(Management.class);
+        when(repository.save(any(Management.class))).thenReturn(mock(Management.class));
+        try (MockedStatic<ManagementMapper> managementMapper = mockStatic(ManagementMapper.class);
+             MockedStatic<DcqlMapper> dcqlMapper = mockStatic(DcqlMapper.class)) {
+            managementMapper.when(() -> ManagementMapper.toManagementResponseDto(any(Management.class), any()))
+                    .thenReturn(mock(ch.admin.bj.swiyu.verifier.dto.management.ManagementResponseDto.class));
+            dcqlMapper.when(() -> DcqlMapper.toDcqlQuery(any(DcqlQueryDto.class))).thenReturn(mock(DcqlQuery.class));
+
+            service.createVerificationManagement(requestDto);
+        }
+
+        verify(repository).save(managementCaptor.capture());
+        assertThat(managementCaptor.getValue().getVqpsJti()).isEqualTo(jti);
+    }
+
+    @Test
+    void createVerificationManagement_withPublishedVqpsForDifferentQuery_failsBeforePersistence() {
+        UUID jti = UUID.randomUUID();
+        var dcqlQueryDto = new DcqlQueryDto(List.of(), null);
+        var requestDto = createRequestDto(ResponseModeTypeDto.DIRECT_POST, dcqlQueryDto, jti);
+        var statementCache = mock(TrustStatementCacheService.class);
+        var vqPS = TrustTestUtils.createVQPS("did:webvh:example.com:verifier", jti, Instant.now().plusSeconds(3600), "com.example.age", Map.of("id", "different-query"));
+        var cachedVQPS = new ValidatedPublicStatement("jwt", true, 200, vqPS);
+        when(applicationProperties.getClientId()).thenReturn("did:webvh:example.com:verifier");
+        when(applicationProperties.getVerificationTTL()).thenReturn(300);
+        when(statementCache.getVerificationQueryPublicStatement(
+                eq(jti), eq("did:webvh:example.com:verifier"), any()))
+                .thenReturn(Optional.of(cachedVQPS));
+        service = new ManagementService(
+                applicationProperties,
+                new ManagementTransactionalService(repository, applicationProperties),
+                Optional.empty(),
+                Optional.of(statementCache));
+
+        assertThrows(IllegalArgumentException.class, () -> service.createVerificationManagement(requestDto));
+
+        verify(repository, never()).save(any(Management.class));
     }
 
     @Test
@@ -159,7 +265,7 @@ class ManagementServiceTest {
 
         var uuid = input == null ? null : UUID.fromString(input);
         var transactionalService = spy(new ManagementTransactionalService(repository, applicationProperties));
-        var mgmtService = new ManagementService(applicationProperties, transactionalService, null);
+        var mgmtService = new ManagementService(applicationProperties, transactionalService, Optional.empty(), Optional.empty());
 
         // when
         doReturn(mock(Management.class)).when(transactionalService).findAndHandleExpiration(id, uuid);
@@ -238,7 +344,7 @@ class ManagementServiceTest {
     @Test
     void markVerificationSucceeded_withValidRequest_returnsRedirectURI() {
         var transactionalService = mock(ManagementTransactionalService.class);
-        var mgmtService = new ManagementService(applicationProperties, transactionalService, null);
+        var mgmtService = new ManagementService(applicationProperties, transactionalService, Optional.empty(), Optional.empty());
         var managementId = UUID.randomUUID();
         var expected = URI.create("https://wallet.example/callback?response_code=abc");
         var data = VerificationResultData.builder().build();
@@ -251,7 +357,7 @@ class ManagementServiceTest {
     @Test
     void markVerificationFailedDueToClientRejection_shouldReturnNullRedirect_andPersistFailure() {
         var transactionalService = mock(ManagementTransactionalService.class);
-        var mgmtService = new ManagementService(applicationProperties, transactionalService, null);
+        var mgmtService = new ManagementService(applicationProperties, transactionalService, Optional.empty(), Optional.empty());
         var managementId = UUID.randomUUID();
         var rejection = new VerificationPresentationRejectionDto(VerificationClientErrorDto.CLIENT_REJECTED, "reason");
         var dto = mgmtService.markVerificationFailedDueToClientRejection(managementId, rejection);
@@ -260,6 +366,11 @@ class ManagementServiceTest {
     }
 
     private CreateVerificationManagementDto createRequestDto(ResponseModeTypeDto responseModeTypeDto, DcqlQueryDto dcqlQueryDto) {
+        return createRequestDto(responseModeTypeDto, dcqlQueryDto, null);
+    }
+
+    private CreateVerificationManagementDto createRequestDto(
+            ResponseModeTypeDto responseModeTypeDto, DcqlQueryDto dcqlQueryDto, UUID vqpsJti) {
         return new CreateVerificationManagementDto(
                 List.of("did:example:123"),
                 false,
@@ -267,6 +378,7 @@ class ManagementServiceTest {
                 null,
                 dcqlQueryDto,
                 null,
+                vqpsJti,
                 null
         );
     }

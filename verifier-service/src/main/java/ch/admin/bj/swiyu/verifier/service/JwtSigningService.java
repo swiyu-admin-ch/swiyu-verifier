@@ -11,6 +11,7 @@ import ch.admin.bj.swiyu.verifier.domain.management.ConfigurationOverride;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.JWSSigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import lombok.AllArgsConstructor;
@@ -57,14 +58,15 @@ public class JwtSigningService {
             throw new IllegalStateException("Presentation was configured to be signed, but no signing key was configured.");
         }
 
+        JWSSigner signer = signerProvider.getSigner();
+
         // Build the JAR header with the required swiss profile version indication.
-        JWSHeader header = new JWSHeader.Builder(JWSAlgorithm.ES256)
+        JWSHeader header = JwtUtil.prepareHeaderBuilder(signer)
                 .keyID(override.verificationMethodOrDefault(applicationProperties.getSigningKeyVerificationMethod()))
                 .type(new JOSEObjectType(OAUTH_AUTHZ_REQ_JWT))
                 .customParam(SwissProfileVersions.PROFILE_VERSION_PARAM, SwissProfileVersions.VERIFICATION_PROFILE_VERSION)
                 .build();
-
-        return JwtUtil.signJwt(claimsSet, header, signerProvider.getSigner());
+        return JwtUtil.signJwt(claimsSet, header, signer);
     }
 
     /**

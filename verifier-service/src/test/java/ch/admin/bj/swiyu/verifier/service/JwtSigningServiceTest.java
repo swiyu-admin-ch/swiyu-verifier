@@ -1,6 +1,5 @@
 package ch.admin.bj.swiyu.verifier.service;
 
-import ch.admin.bj.swiyu.verifier.SignatureConfiguration;
 import ch.admin.bj.swiyu.verifier.common.config.ApplicationProperties;
 import ch.admin.bj.swiyu.verifier.common.config.HSMProperties;
 import ch.admin.bj.swiyu.verifier.common.config.SignatureConfigurationWithHsm;
@@ -17,7 +16,6 @@ import static ch.admin.bj.swiyu.verifier.common.profile.SwissProfileVersions.PRO
 import static ch.admin.bj.swiyu.verifier.common.profile.SwissProfileVersions.VERIFICATION_PROFILE_VERSION;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 

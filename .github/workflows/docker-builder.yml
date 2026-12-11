@@ -138,6 +138,7 @@ jobs:
     needs: build-application
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    continue-on-error: true # Temporary Bypass due to Rekor-issue (https://status.sigstore.dev/incident/1152605)
     permissions:
       contents: read
       packages: write

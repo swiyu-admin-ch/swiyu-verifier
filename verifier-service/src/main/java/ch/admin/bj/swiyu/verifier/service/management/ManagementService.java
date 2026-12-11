@@ -1,5 +1,6 @@
 package ch.admin.bj.swiyu.verifier.service.management;
 
+import ch.admin.bj.swiyu.tsverifier.statement.VerificationQueryPublicStatement;
 import ch.admin.bj.swiyu.verifier.common.config.ApplicationProperties;
 import ch.admin.bj.swiyu.verifier.common.exception.ProcessClosedException;
 import ch.admin.bj.swiyu.verifier.common.exception.VerificationErrorResponseCode;
@@ -8,6 +9,7 @@ import ch.admin.bj.swiyu.verifier.domain.VerificationResultData;
 import ch.admin.bj.swiyu.verifier.domain.management.Management;
 import ch.admin.bj.swiyu.verifier.domain.management.ResponseModeType;
 import ch.admin.bj.swiyu.verifier.domain.management.ResponseSpecification;
+import ch.admin.bj.swiyu.verifier.domain.management.dcql.DcqlQuery;
 import ch.admin.bj.swiyu.verifier.dto.VerificationPresentationRejectionDto;
 import ch.admin.bj.swiyu.verifier.dto.VerificationPresentationResponseDto;
 import ch.admin.bj.swiyu.verifier.dto.management.ConfigurationOverrideDto;
@@ -16,6 +18,7 @@ import ch.admin.bj.swiyu.verifier.dto.management.ManagementResponseDto;
 import ch.admin.bj.swiyu.verifier.dto.management.ResponseModeTypeDto;
 import ch.admin.bj.swiyu.verifier.dto.management.dcql.DcqlQueryDto;
 import ch.admin.bj.swiyu.verifier.service.trust.TrustStatementCacheService;
+import ch.admin.bj.swiyu.verifier.service.trust.ValidatedPublicStatement;
 import ch.admin.bj.swiyu.verifier.service.vqps.VqpsRegistrationService;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWEAlgorithm;
@@ -29,7 +32,11 @@ import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 
 import java.time.Instant;
-import java.util.*;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 
 import static ch.admin.bj.swiyu.verifier.common.exception.VerificationException.submissionError;
 import static ch.admin.bj.swiyu.verifier.service.management.ManagementMapper.toManagementResponseDto;
@@ -108,9 +115,9 @@ public class ManagementService {
     public ManagementResponseDto createVerificationManagement(CreateVerificationManagementDto request) {
         CreateVerificationManagementValidator.validate(request);
 
-        var dcqlQuery = DcqlMapper.toDcqlQuery(request.dcqlQuery());
+        DcqlQuery dcqlQuery = DcqlMapper.toDcqlQuery(request.dcqlQuery());
         dcqlQuery.addTrustedAuthorityDids(request.acceptedIssuerDids());
-        var responseSpecificationBuilder = createResponseSpecificationBuilder(request.responseMode());
+        ResponseSpecification responseSpecification = createResponseSpecificationBuilder(request.responseMode()).build();
 
         String vqpsQueryHash = null;
         UUID vqpsJti = request.vqpsJti();
@@ -122,23 +129,24 @@ public class ManagementService {
             log.debug("vqPS registered/cached for scope={}", purpose.scope());
         }
         if (vqpsJti != null) {
-            var statementCache = trustStatementCacheService.orElseThrow(() ->
+            TrustStatementCacheService statementCache = trustStatementCacheService.orElseThrow(() ->
                     new IllegalStateException("Trust Registry API must be configured to use vqps_jti"));
             String verifierDid = resolveVerifierDid(request.configuration_override());
             Instant requiredValidUntil = Instant.now().plusSeconds(applicationProperties.getVerificationTTL());
-            var statement = statementCache.getVerificationQueryPublicStatement(vqpsJti, verifierDid, requiredValidUntil)
+            ValidatedPublicStatement statement = statementCache.getVerificationQueryPublicStatement(vqpsJti, verifierDid, requiredValidUntil)
                     .orElseThrow(() -> new IllegalArgumentException("No valid published vqPS found for JTI " + vqpsJti));
-            Map<String, Object> publishedDcqlQuery = statement.getParsedStatement().getRequest().getQuery();
+            VerificationQueryPublicStatement parsedStatement = statement.getParsedStatement().orElseThrow();
+            Map<String, Object> publishedDcqlQuery = parsedStatement.getRequest().getQuery();
             if (!isSameDcqlQuery(publishedDcqlQuery, request.dcqlQuery())) {
                 throw new IllegalArgumentException("The published vqPS DCQL query does not match dcql_query");
             }
-            log.debug("Using pre-published vqPS for scope={}", statement.getParsedStatement().getRequest().getScope());
+            log.debug("Using pre-published vqPS for scope={}", parsedStatement.getRequest().getScope());
         }
 
-        var management = managementTransactionalService.saveNewManagement(
+        Management management = managementTransactionalService.saveNewManagement(
                 dcqlQuery,
                 request,
-                responseSpecificationBuilder,
+                responseSpecification,
                 vqpsQueryHash,
                 vqpsJti,
                 request.redirectURI()

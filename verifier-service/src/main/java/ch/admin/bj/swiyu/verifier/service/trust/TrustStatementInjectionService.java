@@ -173,7 +173,7 @@ public class TrustStatementInjectionService {
                     .orElseThrow(() -> new IllegalStateException("Published vqPS is unavailable for JTI " + jti));
             String trustStatementJwt = statement.getTrustStatement().orElseThrow(() -> new IllegalStateException("Published vqPS is unavailable for JTI " + jti));
             verifierInfo.add(VerifierInfoEntryDto.ofJwt(trustStatementJwt));
-            return Optional.of(statement.getParsedStatement().getRequest().getScope());
+            return Optional.of(statement.getParsedStatement().orElseThrow().getRequest().getScope());
         }
 
         String queryHash = managementEntity.getVqpsQueryHash();

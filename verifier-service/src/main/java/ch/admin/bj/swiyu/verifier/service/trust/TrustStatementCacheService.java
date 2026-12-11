@@ -6,8 +6,6 @@ import ch.admin.bj.swiyu.tsverifier.statement.StatementParser;
 import ch.admin.bj.swiyu.tsverifier.statement.VerificationQueryPublicStatement;
 import ch.admin.bj.swiyu.verifier.common.config.CacheProperties;
 import ch.admin.bj.swiyu.verifier.common.config.TrustRegistryProperties;
-import ch.admin.bj.swiyu.verifier.common.util.time.TimeUtil;
-
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
@@ -23,13 +21,9 @@ import org.jspecify.annotations.NonNull;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Service;
 
-import com.nimbusds.jwt.JWTParser;
-
-import java.text.ParseException;
 import java.time.Instant;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -269,13 +263,27 @@ public class TrustStatementCacheService {
         }
 
         var cached = vqpsCache.get(jti.toString(), this::fetchVerificationQueryPublicStatement);
-        if (cached == null || !cached.isValid() || cached.getTrustStatement().isEmpty() || ! (cached instanceof ValidatedPublicStatement)) {
+        return inputValidatePublicStatement(cached, verifierDid, requiredValidUntil);
+    }
+
+
+    /**
+     * Validates that the statement is a public statement and matches teh required subject did and  valid until
+     *
+     * @param statement the statement to be validated as public statement
+     * @param requiredSubjectDid the did expected to be the subject of the public statement
+     * @param requiredValidUntil the valid until expected to be covered by the statement - the public statement must have an expiry after this instant.
+     * @return Optional.Empty if no statement or a statement of the wrong type is provided
+     * @throws IllegalArgumentException if the statement does not conform the the requirements
+     */
+    private Optional<ValidatedPublicStatement> inputValidatePublicStatement(ValidatedSingleTrustStatement statement, String requiredSubjectDid, Instant requiredValidUntil) {
+        if (! (statement instanceof ValidatedPublicStatement) || !statement.isValid() || statement.getTrustStatement().isEmpty()) {
             return Optional.empty();
         }
-        ValidatedPublicStatement cachedStatement = (ValidatedPublicStatement) cached;
+        ValidatedPublicStatement cachedStatement = (ValidatedPublicStatement) statement;
         // Validate that the vqPS statement matches the subject and validity
-        VerificationQueryPublicStatement vqPS = cachedStatement.getParsedStatement();
-        if (!verifierDid.equals(vqPS.getSub())) {
+        VerificationQueryPublicStatement vqPS = cachedStatement.getParsedStatement().orElseThrow(() -> new IllegalArgumentException("The vqPS could not be successfully parsed"));
+        if (!requiredSubjectDid.equals(vqPS.getSub())) {
             throw new IllegalArgumentException("The vqPS subject does not match the effective verifier DID");
         }
         if (requiredValidUntil.isAfter(Instant.ofEpochSecond(vqPS.getExp()))) {

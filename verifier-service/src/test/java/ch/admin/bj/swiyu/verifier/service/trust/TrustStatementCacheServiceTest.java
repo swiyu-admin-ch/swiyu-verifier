@@ -183,6 +183,7 @@ class TrustStatementCacheServiceTest {
         assertThat(first)
                 .get()
                 .extracting(ValidatedPublicStatement::getParsedStatement)
+                .extracting(Optional::get)
                 .extracting(VerificationQueryPublicStatement::getRequest)
                 .extracting(VerificationQueryPublicStatement.VerificationRequestObject::getScope)
                 .isEqualTo("com.example.age");

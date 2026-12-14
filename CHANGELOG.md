@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Changed
 
 ## Fixed
+- Webhook callbacks that were already delivered are no longer sent again when the delivery round fails
+  later on (e.g. lost database connection). Each event is now sent and marked as delivered in its own
+  transaction, events are sent oldest first, and a round stops at the first event the endpoint cannot be
+  reached for. Delivery remains at-least-once, so receivers must still handle duplicates `(#1589)`
 
 # [5.2.0] - 2026-12-08
 

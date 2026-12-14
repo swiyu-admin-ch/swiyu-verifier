@@ -377,6 +377,12 @@ It is possible to configure a Webhook Callback endpoint, optionally secured by A
 callback events will be retried until successful, to guarantee an at-least-once delivery.
 Failed deliveries will create error logs and be retried in the next interval.
 
+Events are sent oldest first, and each event is marked as delivered as soon as the endpoint has accepted it.
+If the endpoint answers with an HTTP error, the event is retried in the next interval and the remaining events are
+still sent. If the endpoint cannot be reached (connection refused, dropped or timed out), the remaining events are
+kept for the next interval. As delivery is at-least-once, the receiving system must be able to handle an event
+that arrives more than once.
+
 | Variable               | Description                                                                                                                                                                             |
 |------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | WEBHOOK_CALLBACK_URI   | Full URI of the REST endpoint where webhooks shall be sent to. No Callback events will be created if not set.                                                                           |

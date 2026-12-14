@@ -7,8 +7,6 @@ import ch.admin.bj.swiyu.verifier.domain.ecosystem.TokenSetRepository;
 import ch.admin.bj.swiyu.verifier.service.vqps.VqpsTokenService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import net.javacrumbs.shedlock.core.LockConfiguration;
-import net.javacrumbs.shedlock.core.LockingTaskExecutor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -21,7 +19,7 @@ import java.util.Optional;
  * Scheduled job that proactively refreshes the vqPS OAuth2 token set before it expires.
  *
  * <p>Wakes up at a fixed interval (half of {@code tokenRefreshInterval} to ensure we check
- * frequently enough) and delegates to {@link VqpsTokenService#requestNewTokenSet()} when
+ * frequently enough) and delegates to {@link VqpsTokenService#refreshTokenSetWithLock()} when
  * the configured refresh interval has elapsed since the last refresh. The actual token
  * fetch is lock-protected inside the service to prevent concurrent refreshes across
  * multiple Kubernetes pods.</p>
@@ -37,8 +35,6 @@ public class VqpsTokenRefreshScheduler {
     private final TrustRegistryProperties properties;
     private final VqpsTokenService vqpsTokenService;
     private final TokenSetRepository tokenSetRepository;
-    private final LockingTaskExecutor lockingTaskExecutor;
-    private final LockConfiguration vqpsTokenApiLockConfiguration;
 
     /**
      * Periodically checks whether the token refresh interval has elapsed and triggers
@@ -65,9 +61,7 @@ public class VqpsTokenRefreshScheduler {
 
         if (refreshDue) {
             log.info("vqPS token refresh interval elapsed – requesting new token set");
-            lockingTaskExecutor.executeWithLock(
-                    (Runnable) () -> vqpsTokenService.requestNewTokenSet(),
-                    vqpsTokenApiLockConfiguration);
+            vqpsTokenService.refreshTokenSetWithLock();
         } else {
             log.debug("vqPS token refresh not yet due, skipping");
         }

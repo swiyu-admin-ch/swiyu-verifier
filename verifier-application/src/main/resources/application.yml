@@ -225,4 +225,8 @@ swiyu:
       oauth-client-secret: "${secret.swiyu.trust-registry.tms-oauth-client-secret:${SWIYU_TMS_OAUTH_CLIENT_SECRET:}}"
       bootstrap-refresh-token: "${secret.swiyu.trust-registry.tms-bootstrap-refresh-token:${SWIYU_TMS_BOOTSTRAP_REFRESH_TOKEN:}}"
       token-refresh-interval: "${SWIYU_TMS_TOKEN_REFRESH_INTERVAL:PT12H}"
+      # How long a request whose access token was rejected waits for another instance to finish the token refresh.
+      token-refresh-wait-timeout: "${SWIYU_TMS_TOKEN_REFRESH_WAIT_TIMEOUT:PT30S}"
+      # Maximum time the token refresh lock is held if the instance holding it dies or hangs.
+      token-refresh-lock-at-most-for: "${SWIYU_TMS_TOKEN_REFRESH_LOCK_AT_MOST_FOR:PT2M}"
 

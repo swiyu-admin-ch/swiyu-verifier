@@ -94,5 +94,19 @@ public class TrustRegistryProperties {
      * Default: {@code PT12H} (12 hours).
      */
     private Duration tokenRefreshInterval;
+
+    /**
+     * How long a request whose access token was rejected waits for the new token while another instance (or
+     * thread) holds the refresh lock and refreshes it.
+     * Default: {@code PT30S} (30 seconds).
+     */
+    private Duration tokenRefreshWaitTimeout = Duration.ofSeconds(30);
+
+    /**
+     * Maximum time the distributed token refresh lock is held. Bounds how long other instances cannot refresh the
+     * token if the instance holding the lock dies or hangs; must be longer than one token request.
+     * Default: {@code PT2M} (2 minutes).
+     */
+    private Duration tokenRefreshLockAtMostFor = Duration.ofMinutes(2);
 }
 

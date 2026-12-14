@@ -6,11 +6,6 @@ import ch.admin.bj.swiyu.verifier.domain.ecosystem.TokenApi;
 import ch.admin.bj.swiyu.verifier.domain.ecosystem.TokenSet;
 import ch.admin.bj.swiyu.verifier.domain.ecosystem.TokenSetRepository;
 import ch.admin.bj.swiyu.verifier.service.vqps.VqpsTokenService;
-import net.javacrumbs.shedlock.core.DefaultLockingTaskExecutor;
-import net.javacrumbs.shedlock.core.LockAssert;
-import net.javacrumbs.shedlock.core.LockConfiguration;
-import net.javacrumbs.shedlock.core.LockProvider;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -18,13 +13,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 /**
  * Unit tests for {@link VqpsTokenRefreshScheduler}.
  *
- * <p>Verifies that {@link VqpsTokenService#requestNewTokenSet()} is called exactly when
+ * <p>Verifies that {@link VqpsTokenService#refreshTokenSetWithLock()} is called exactly when
  * the token refresh interval has elapsed since the last refresh, and is skipped otherwise.</p>
  */
 class VqpsTokenRefreshSchedulerTest {
@@ -36,33 +30,17 @@ class VqpsTokenRefreshSchedulerTest {
 
     @BeforeEach
     void setUp() {
-        LockAssert.TestHelper.makeAllAssertsPass(true);
-
         properties = mock(TrustRegistryProperties.class);
         vqpsTokenService = mock(VqpsTokenService.class);
         tokenSetRepository = mock(TokenSetRepository.class);
 
-        LockProvider lockProvider = mock(LockProvider.class);
-        when(lockProvider.lock(any())).thenReturn(Optional.of(() -> {}));
-        var lockingTaskExecutor = new DefaultLockingTaskExecutor(lockProvider);
-        var lockConfiguration = new LockConfiguration(
-                Instant.now(), "vqpsTokenRefresh", Duration.ofMinutes(5), Duration.ofSeconds(1));
-
         when(properties.getTokenRefreshInterval()).thenReturn(Duration.ofHours(12));
-        when(vqpsTokenService.requestNewTokenSet()).thenReturn(new TokenSet());
 
         scheduler = new VqpsTokenRefreshScheduler(
                 properties,
                 vqpsTokenService,
-                tokenSetRepository,
-                lockingTaskExecutor,
-                lockConfiguration
+                tokenSetRepository
         );
-    }
-
-    @AfterEach
-    void tearDown() {
-        LockAssert.TestHelper.makeAllAssertsPass(false);
     }
 
     /**
@@ -74,7 +52,7 @@ class VqpsTokenRefreshSchedulerTest {
 
         scheduler.refreshTokenIfDue();
 
-        verify(vqpsTokenService).requestNewTokenSet();
+        verify(vqpsTokenService).refreshTokenSetWithLock();
     }
 
     /**
@@ -89,7 +67,7 @@ class VqpsTokenRefreshSchedulerTest {
 
         scheduler.refreshTokenIfDue();
 
-        verify(vqpsTokenService).requestNewTokenSet();
+        verify(vqpsTokenService).refreshTokenSetWithLock();
     }
 
     /**
@@ -104,7 +82,7 @@ class VqpsTokenRefreshSchedulerTest {
 
         scheduler.refreshTokenIfDue();
 
-        verify(vqpsTokenService, never()).requestNewTokenSet();
+        verify(vqpsTokenService, never()).refreshTokenSetWithLock();
     }
 
     /**
@@ -120,7 +98,7 @@ class VqpsTokenRefreshSchedulerTest {
 
         scheduler.refreshTokenIfDue();
 
-        verify(vqpsTokenService).requestNewTokenSet();
+        verify(vqpsTokenService).refreshTokenSetWithLock();
     }
 
     // -------------------------------------------------------------------------

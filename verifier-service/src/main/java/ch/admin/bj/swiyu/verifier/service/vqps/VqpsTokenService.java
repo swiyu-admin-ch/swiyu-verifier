@@ -15,6 +15,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -40,10 +43,13 @@ import java.util.Optional;
 @ConditionalOnExpression("'${swiyu.trust-registry.tms-authoring-url:}'.length() > 0 and '${swiyu.trust-registry.oauth-token-url:}'.length() > 0")
 public class VqpsTokenService {
 
+    static final String REFRESH_LOCK_NAME = "vqpsTokenRefresh";
+    private static final Duration REFRESH_LOCK_AT_LEAST_FOR = Duration.ofSeconds(1);
+    private static final Duration WAIT_POLL_INTERVAL = Duration.ofMillis(500);
+
     private final TrustRegistryProperties properties;
     private final TokenSetRepository tokenSetRepository;
     private final LockingTaskExecutor lockingTaskExecutor;
-    private final LockConfiguration vqpsTokenApiLockConfiguration;
     private final TokenApi vqpsTokenApi;
 
     /**
@@ -67,7 +73,17 @@ public class VqpsTokenService {
                                 e.getClass().getSimpleName(), sanitize(e.getMessage()));
                     }
                 },
-                vqpsTokenApiLockConfiguration);
+                refreshLockConfiguration());
+    }
+
+    /**
+     * Refreshes the token set under the distributed lock. Does nothing if another instance holds the lock, as
+     * that instance is refreshing the token set already.
+     *
+     * <p>Intended for the scheduled proactive refresh.</p>
+     */
+    public void refreshTokenSetWithLock() {
+        lockingTaskExecutor.executeWithLock((Runnable) this::requestNewTokenSet, refreshLockConfiguration());
     }
 
     /**
@@ -89,20 +105,47 @@ public class VqpsTokenService {
     }
 
     /**
-     * Forces a token refresh under the distributed lock and returns the new access token.
+     * Returns an access token to replace the given one, which the TMS has rejected.
      *
-     * <p>Intended for use in 401-retry logic in the WebClient filter.</p>
+     * <p>Intended for use in 401-retry logic in the WebClient filter. Only one caller across all instances
+     * refreshes the token; the others wait for its result:
+     * <ol>
+     *   <li>If the database already holds a different access token, another caller has refreshed it in the
+     *       meantime and that token is returned without a new refresh.</li>
+     *   <li>Otherwise the refresh lock is taken and the token set is refreshed. The new token set is committed
+     *       before the lock is released, so no other instance can refresh with an already used refresh token.</li>
+     *   <li>If another instance or thread holds the lock, the database is polled for the new token for up to
+     *       {@code swiyu.trust-registry.token-refresh-wait-timeout}.</li>
+     * </ol>
+     * </p>
      *
-     * @return the freshly acquired access token
+     * <p>Deliberately not transactional: every read sees the latest committed token, and no transaction stays
+     * open while waiting for the lock or for the token endpoint.</p>
+     *
+     * @param rejectedAccessToken the access token the TMS has rejected
+     * @return an access token different from the rejected one
+     * @throws IllegalStateException if the refresh fails, or no new token is available within the wait timeout
      */
-    @Transactional
-    public String forceRefreshAccessToken() {
-        try {
-            return lockingTaskExecutor.executeWithLock(
-                    () -> requestNewTokenSet().getAccessToken(),
-                    vqpsTokenApiLockConfiguration).getResult();
-        } catch (Throwable e) {
-            throw new IllegalStateException("forceRefreshAccessToken failed", e);
+    public String forceRefreshAccessToken(String rejectedAccessToken) {
+        var waitTimeout = properties.getTokenRefreshWaitTimeout();
+        long deadline = System.nanoTime() + waitTimeout.toNanos();
+        while (true) {
+            var replacement = findReplacementAccessToken(rejectedAccessToken);
+            if (replacement.isPresent()) {
+                log.debug("vqPS access token was already refreshed by another instance, reusing it");
+                return replacement.get();
+            }
+            LockingTaskExecutor.TaskResult<String> result = refreshUnderLock(rejectedAccessToken);
+            if (result.wasExecuted()) {
+                return result.getResult();
+            }
+            long remainingNanos = deadline - System.nanoTime();
+            if (remainingNanos <= 0) {
+                throw new IllegalStateException("No new vqPS access token within " + waitTimeout
+                        + " while another instance holds the refresh lock");
+            }
+            log.debug("vqPS token refresh is in progress elsewhere, waiting for the new access token");
+            sleep(Math.min(remainingNanos, WAIT_POLL_INTERVAL.toNanos()));
         }
     }
 
@@ -134,6 +177,42 @@ public class VqpsTokenService {
     // -------------------------------------------------------------------------
     // Private helpers
     // -------------------------------------------------------------------------
+
+    /**
+     * Creates the lock configuration for a single lock attempt. It must be created per attempt, as ShedLock
+     * computes the lock deadline from its creation time.
+     */
+    private LockConfiguration refreshLockConfiguration() {
+        return new LockConfiguration(Instant.now(), REFRESH_LOCK_NAME,
+                properties.getTokenRefreshLockAtMostFor(), REFRESH_LOCK_AT_LEAST_FOR);
+    }
+
+    private LockingTaskExecutor.TaskResult<String> refreshUnderLock(String rejectedAccessToken) {
+        try {
+            return lockingTaskExecutor.executeWithLock(
+                    // Check again under the lock: another instance may have finished just before we got it
+                    () -> findReplacementAccessToken(rejectedAccessToken)
+                            .orElseGet(() -> requestNewTokenSet().getAccessToken()),
+                    refreshLockConfiguration());
+        } catch (Throwable e) {
+            throw new IllegalStateException("forceRefreshAccessToken failed", e);
+        }
+    }
+
+    private Optional<String> findReplacementAccessToken(String rejectedAccessToken) {
+        return tokenSetRepository.findById(EcosystemApiType.TRUST_STATEMENTS_AUTHORING)
+                .map(TokenSet::getAccessToken)
+                .filter(accessToken -> !Objects.equals(accessToken, rejectedAccessToken));
+    }
+
+    private static void sleep(long nanos) {
+        try {
+            Thread.sleep(Duration.ofNanos(nanos));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while waiting for the vqPS token refresh", e);
+        }
+    }
 
     private Optional<TokenApi.TokenResponse> tryRefreshWithDbToken(TokenSet dbTokenSet) {
         String refreshToken = dbTokenSet.getRefreshToken();

@@ -210,6 +210,11 @@ public class VerificationController {
                             content = @Content(schema = @Schema(implementation = ApiErrorDto.class))
                     ),
                     @ApiResponse(
+                            responseCode = "413",
+                            description = "Content Too Large. The request body exceeds the configured maximum form size (MAX_FORM_POST_SIZE)",
+                            content = @Content(schema = @Schema(implementation = ApiErrorDto.class))
+                    ),
+                    @ApiResponse(
                             responseCode = "415",
                             description = "Unsupported Media Type. The request body must be application/x-www-form-urlencoded"
                     ),

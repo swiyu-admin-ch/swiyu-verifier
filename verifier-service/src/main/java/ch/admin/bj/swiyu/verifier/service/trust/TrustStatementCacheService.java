@@ -221,8 +221,8 @@ public class TrustStatementCacheService {
         }
         return statements
                 .stream().map(vts -> vts.trustStatement)
-                .filter(ts -> ts.isPresent())
-                .map(ts -> ts.get()).toList();
+                .filter(Optional::isPresent)
+                .map(Optional::get).toList();
     }
 
     public List<String> getProtectedIssuanceAuthorizationTrustStatements(String issuerDid) {
@@ -232,8 +232,8 @@ public class TrustStatementCacheService {
         }
         return statements
                 .stream().map(vts -> vts.trustStatement)
-                .filter(ts -> ts.isPresent())
-                .map(ts -> ts.get()).toList();
+                .filter(Optional::isPresent)
+                .map(Optional::get).toList();
     }
 
     /**
@@ -281,7 +281,7 @@ public class TrustStatementCacheService {
             }
             return validateTrustStatement(jwt);
         } catch (RuntimeException e) {
-            log.warn("Failed to fetch piTLS", e.getMessage());
+            log.warn("Failed to fetch piTLS: {}", e.getMessage());
             return new ValidatedSingleTrustStatement(Optional.empty(), false, 0);
         }
     }
@@ -316,6 +316,12 @@ public class TrustStatementCacheService {
             String verifierDid) {
         try {
             List<String> jwts = trustStatements20Api.getNewestPvaTS(verifierDid, null).block();
+
+            if (jwts == null) {
+                log.warn("No active pvaTS found for verifier {}", verifierDid);
+                return List.of();
+            }
+
             return jwts.stream()
                     .map(this::validateTrustStatement)
                     .filter(vts -> vts.valid)
@@ -329,6 +335,12 @@ public class TrustStatementCacheService {
     private List<ValidatedSingleTrustStatement> fetchProtectedIssuanceAuthorizationTrustStatements(String issuerDid) {
         try {
             List<String> jwts = trustStatements20Api.getNewestPiaTS(issuerDid, null).block();
+
+            if (jwts == null) {
+                log.warn("No active piaTS found for issuer {}", issuerDid);
+                return List.of();
+            }
+
             return jwts.stream()
                     .map(this::validateTrustStatement)
                     .filter(vts -> vts.valid)
@@ -359,19 +371,19 @@ public class TrustStatementCacheService {
     private @NonNull Expiry<String, ValidatedSingleTrustStatement> buildSingleTrustStatementExpiry() {
         return new Expiry<>() {
             @Override
-            public long expireAfterCreate(String key, ValidatedSingleTrustStatement ts, long currentTime) {
+            public long expireAfterCreate(@NonNull String key, @NonNull ValidatedSingleTrustStatement ts, long currentTime) {
                 return getValidTtlOrBackoff(ts);
             }
 
             @Override
-            public long expireAfterUpdate(String key, ValidatedSingleTrustStatement ts, long currentTime,
-                    long currentDuration) {
+            public long expireAfterUpdate(@NonNull String key, @NonNull ValidatedSingleTrustStatement ts, long currentTime,
+                                          long currentDuration) {
                 return getValidTtlOrBackoff(ts);
             }
 
             @Override
-            public long expireAfterRead(String key, ValidatedSingleTrustStatement ts, long currentTime,
-                    long currentDuration) {
+            public long expireAfterRead(@NonNull String key, @NonNull ValidatedSingleTrustStatement ts, long currentTime,
+                                        long currentDuration) {
                 return currentDuration;
             }
 
@@ -399,22 +411,22 @@ public class TrustStatementCacheService {
     }
 
     private @NonNull Expiry<String, List<ValidatedSingleTrustStatement>> buildListTrustStatementExpiry() {
-        return new Expiry<String, List<ValidatedSingleTrustStatement>>() {
+        return new Expiry<>() {
 
             @Override
-            public long expireAfterCreate(String key, List<ValidatedSingleTrustStatement> value, long currentTime) {
+            public long expireAfterCreate(@NonNull String key, @NonNull List<ValidatedSingleTrustStatement> value, long currentTime) {
                 return getValidTtlOrBackoff(value);
             }
 
             @Override
-            public long expireAfterUpdate(String key, List<ValidatedSingleTrustStatement> value, long currentTime,
+            public long expireAfterUpdate(@NonNull String key, @NonNull List<ValidatedSingleTrustStatement> value, long currentTime,
                     long currentDuration) {
                 return getValidTtlOrBackoff(value);
             }
 
             @Override
-            public long expireAfterRead(String key, List<ValidatedSingleTrustStatement> value, long currentTime,
-                    long currentDuration) {
+            public long expireAfterRead(@NonNull String key, @NonNull List<ValidatedSingleTrustStatement> value, long currentTime,
+                                        long currentDuration) {
                 return currentDuration;
             }
 

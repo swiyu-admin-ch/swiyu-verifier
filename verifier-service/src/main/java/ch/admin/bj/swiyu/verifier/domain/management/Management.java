@@ -20,6 +20,8 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -49,12 +51,20 @@ public class Management {
 
     /**
      * Optimistic locking version counter — incremented by JPA on every UPDATE.
-     * Together with {@link #claimForProcessing()} this ensures that two concurrent
-     * threads cannot both pass the PENDING-check (second line of defence after the
-     * atomic SQL claim in the repository).
+     * Together with {@link #claimForProcessing()} and {@link #takeOverStaleClaim(Duration)} this
+     * ensures that of two concurrent claims, possibly made by different instances, only one can commit.
      */
     @Version
     private Long version;
+
+    /**
+     * Point in time at which this session was last claimed for processing. Used to detect a claim
+     * left behind by an instance that died while processing the presentation, see
+     * {@link #hasStaleClaim(Duration)}. {@code null} if the session has never been claimed or was
+     * claimed by a version that did not record the claim time.
+     */
+    @Column(name = "claimed_at")
+    private Instant claimedAt;
 
     @Builder.Default
     private String requestNonce = UUID.randomUUID().toString();
@@ -155,7 +165,8 @@ public class Management {
 
     /**
      * Marks this session as exclusively claimed for processing by transitioning the
-     * state from {@link VerificationStatus#PENDING} to {@link VerificationStatus#IN_PROGRESS}.
+     * state from {@link VerificationStatus#PENDING} to {@link VerificationStatus#IN_PROGRESS}
+     * and recording the claim time.
      * If a concurrent thread has already called this method and flushed the version increment,
      * JPA will throw an {@link jakarta.persistence.OptimisticLockException}.
      *
@@ -167,6 +178,41 @@ public class Management {
             throw new ProcessClosedException();
         }
         this.state = VerificationStatus.IN_PROGRESS;
+        this.claimedAt = Instant.now();
+    }
+
+    /**
+     * Takes over a claim that is older than the given timeout, typically because the instance
+     * holding it died while processing the presentation. The session stays
+     * {@link VerificationStatus#IN_PROGRESS} and the claim time is renewed. As this is an update of
+     * the entity, it is subject to optimistic locking: if several instances take over the same claim
+     * concurrently, only one of them can commit.
+     *
+     * <p>Should the previous holder still be alive, the instance that records its result first wins
+     * and the other one finds the session closed.</p>
+     *
+     * @param claimTimeout the age after which a claim is considered stale
+     * @throws ProcessClosedException if the session has expired or does not hold a stale claim
+     */
+    public void takeOverStaleClaim(Duration claimTimeout) {
+        if (isExpired() || !hasStaleClaim(claimTimeout)) {
+            throw new ProcessClosedException();
+        }
+        this.claimedAt = Instant.now();
+    }
+
+    /**
+     * Returns {@code true} if this session is claimed for processing and the claim is older than the
+     * given timeout. A claim without a recorded claim time is never considered stale, as its age is
+     * unknown.
+     *
+     * @param claimTimeout the age after which a claim is considered stale
+     * @return whether the claim of this session may be taken over
+     */
+    public boolean hasStaleClaim(Duration claimTimeout) {
+        return state == VerificationStatus.IN_PROGRESS
+                && claimedAt != null
+                && claimedAt.plus(claimTimeout).isBefore(Instant.now());
     }
 
     public void verificationFailed(VerificationErrorResponseCode errorCode, String errorDescription) {

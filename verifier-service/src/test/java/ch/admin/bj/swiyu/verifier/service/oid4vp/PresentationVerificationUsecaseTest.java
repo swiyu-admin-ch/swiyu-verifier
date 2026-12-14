@@ -4,6 +4,7 @@ import ch.admin.bj.swiyu.didresolveradapter.DidResolverException;
 import ch.admin.bj.swiyu.sdjwtverifier.SdJwt;
 import ch.admin.bj.swiyu.verifier.common.config.ApplicationProperties;
 import ch.admin.bj.swiyu.verifier.common.exception.ProcessClosedException;
+import ch.admin.bj.swiyu.verifier.common.exception.VerificationErrorResponseCode;
 import ch.admin.bj.swiyu.verifier.common.exception.VerificationException;
 import ch.admin.bj.swiyu.verifier.domain.SdJwtVerificationResult;
 import ch.admin.bj.swiyu.verifier.domain.VerificationResultData;
@@ -28,6 +29,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -352,6 +354,133 @@ class PresentationVerificationUsecaseTest {
         assertEquals(1, rejectedCount.get(),
                 "Exactly one concurrent submission must be rejected");
         verify(managementEntity, times(1)).verificationDone(verificationResult);
+    }
+
+    /**
+     * A retry of the wallet takes over a claim left behind by an instance that died while processing
+     * the presentation. The presentation is then verified and its result recorded as usual.
+     */
+    @Test
+    void receiveVerificationPresentationDCQL_staleClaim_takesOverAndRecordsResult() {
+        var request = new VerificationPresentationDCQLRequestDto(Map.of("credId", List.of("token")));
+        var verificationResult = VerificationResultData.builder().verifiedResponsesJsonString("{}").build();
+        when(managementEntity.isProcessStillOpen()).thenReturn(false);
+        when(managementEntity.hasStaleClaim(any())).thenReturn(true);
+        when(dcqlPresentationVerificationService.processVerificationPresentation(managementEntity, request)).thenReturn(verificationResult);
+
+        assertDoesNotThrow(() -> presentationVerificationUsecase.receiveVerificationPresentationDCQL(managementId, request));
+
+        verify(managementEntity).takeOverStaleClaim(any());
+        verify(managementEntity).verificationDone(verificationResult);
+        verify(callbackEventProducer).produceEvent(managementId);
+    }
+
+    /**
+     * A claim within the claim timeout is not taken over: the retry is rejected without processing
+     * the presentation or touching the session.
+     */
+    @Test
+    void receiveVerificationPresentationDCQL_claimWithinTimeout_thenThrowsProcessClosedException() {
+        var request = new VerificationPresentationDCQLRequestDto(Map.of("credId", List.of("token")));
+        when(managementEntity.isProcessStillOpen()).thenReturn(false);
+        when(managementEntity.hasStaleClaim(any())).thenReturn(false);
+
+        assertThrows(ProcessClosedException.class, () ->
+                presentationVerificationUsecase.receiveVerificationPresentationDCQL(managementId, request));
+
+        verify(managementEntity, never()).takeOverStaleClaim(any());
+        verify(dcqlPresentationVerificationService, never()).processVerificationPresentation(any(), any());
+        verify(callbackEventProducer, never()).produceEvent(any());
+    }
+
+    /**
+     * Losing finisher: while this thread was verifying, another instance took over its claim and
+     * recorded its result first, so the session is no longer IN_PROGRESS. The first result wins: this
+     * thread must not overwrite it and must not send a second callback.
+     */
+    @Test
+    void receiveVerificationPresentationDCQL_otherInstanceRecordedResultFirst_thenDiscardsResult() {
+        var request = new VerificationPresentationDCQLRequestDto(Map.of("credId", List.of("token")));
+        when(dcqlPresentationVerificationService.processVerificationPresentation(managementEntity, request))
+                .thenReturn(VerificationResultData.builder().verifiedResponsesJsonString("{}").build());
+        when(managementEntity.getState()).thenReturn(VerificationStatus.SUCCESS);
+
+        assertThrows(ProcessClosedException.class, () ->
+                presentationVerificationUsecase.receiveVerificationPresentationDCQL(managementId, request));
+
+        verify(managementEntity, never()).verificationDone(any());
+        verify(callbackEventProducer, never()).produceEvent(any());
+    }
+
+    /**
+     * Losing finisher whose verification failed: the failure must not overwrite the result recorded
+     * first by another instance, and the wallet receives a closed-process error.
+     */
+    @Test
+    void receiveVerificationPresentationDCQL_failedAfterOtherInstanceRecordedResult_thenDiscardsFailure() {
+        var request = new VerificationPresentationDCQLRequestDto(Map.of("credId", List.of("token")));
+        when(dcqlPresentationVerificationService.processVerificationPresentation(managementEntity, request))
+                .thenThrow(VerificationException.credentialError(VerificationErrorResponseCode.MALFORMED_CREDENTIAL, "malformed"));
+        when(managementEntity.getState()).thenReturn(VerificationStatus.SUCCESS);
+
+        assertThrows(ProcessClosedException.class, () ->
+                presentationVerificationUsecase.receiveVerificationPresentationDCQL(managementId, request));
+
+        verify(managementEntity, never()).verificationFailed(any(), any());
+        verify(callbackEventProducer, never()).produceEvent(any());
+    }
+
+    /**
+     * Losing finisher in a race: both instances loaded the session while IN_PROGRESS and the other one
+     * committed its result first, so the commit of this thread fails on the version check.
+     */
+    @Test
+    void receiveVerificationPresentationDCQL_concurrentResultCommittedFirst_thenDiscardsResult() {
+        var request = new VerificationPresentationDCQLRequestDto(Map.of("credId", List.of("token")));
+        when(dcqlPresentationVerificationService.processVerificationPresentation(managementEntity, request))
+                .thenReturn(VerificationResultData.builder().verifiedResponsesJsonString("{}").build());
+        doThrow(new ObjectOptimisticLockingFailureException(Management.class, managementId))
+                .when(managementEntity).verificationDone(any());
+
+        assertThrows(ProcessClosedException.class, () ->
+                presentationVerificationUsecase.receiveVerificationPresentationDCQL(managementId, request));
+
+        verify(callbackEventProducer, never()).produceEvent(any());
+    }
+
+    /**
+     * Same race as {@link #receiveVerificationPresentationDCQL_concurrentResultCommittedFirst_thenDiscardsResult()}
+     * for a failed verification: the wallet receives a closed-process error instead of an internal error.
+     */
+    @Test
+    void receiveVerificationPresentationDCQL_failureCommittedConcurrently_thenDiscardsFailure() {
+        var request = new VerificationPresentationDCQLRequestDto(Map.of("credId", List.of("token")));
+        when(dcqlPresentationVerificationService.processVerificationPresentation(managementEntity, request))
+                .thenThrow(VerificationException.credentialError(VerificationErrorResponseCode.MALFORMED_CREDENTIAL, "malformed"));
+        doThrow(new ObjectOptimisticLockingFailureException(Management.class, managementId))
+                .when(managementEntity).verificationFailed(any(), any());
+
+        assertThrows(ProcessClosedException.class, () ->
+                presentationVerificationUsecase.receiveVerificationPresentationDCQL(managementId, request));
+
+        verify(callbackEventProducer, never()).produceEvent(any());
+    }
+
+    /**
+     * Losing finisher in the client rejection flow: another instance recorded its result first, so the
+     * rejection is not recorded and no second callback is sent.
+     */
+    @Test
+    void receiveVerificationPresentationClientRejection_otherInstanceRecordedResultFirst_thenDiscardsRejection() {
+        VerificationPresentationRejectionDto rejectionRequest = mock(VerificationPresentationRejectionDto.class);
+        when(rejectionRequest.getErrorDescription()).thenReturn("User cancelled");
+        when(managementEntity.getState()).thenReturn(VerificationStatus.SUCCESS);
+
+        assertThrows(ProcessClosedException.class, () ->
+                presentationVerificationUsecase.receiveVerificationPresentationClientRejection(managementId, rejectionRequest));
+
+        verify(managementEntity, never()).verificationFailedDueToClientRejection(any(), any());
+        verify(callbackEventProducer, never()).produceEvent(any());
     }
 
     // --- helper methods ---

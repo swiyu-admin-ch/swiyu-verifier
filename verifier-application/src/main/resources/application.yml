@@ -70,6 +70,10 @@ application:
 
   # TTL is set to 900 seconds -> 15 minutes
   verification-ttl: ${VERIFICATION_TTL_SEC:900}
+  # A verification stays claimed (IN_PROGRESS) while a presentation is being processed. If the claim is older
+  # than this timeout, e.g. because the instance processing it died, a retry of the wallet may take it over.
+  # Must exceed the longest expected processing time of a presentation. 120 seconds -> 2 minutes
+  verification-claim-timeout-seconds: ${VERIFICATION_CLAIM_TIMEOUT_SEC:120}
   # Clearing interval is set to 60k * 7 = 420k -> 7minutes
   # to make sure the data is cleared before the TTL expires
   # which is more than twice as long
@@ -147,6 +151,7 @@ management:
         application.url-rewrite.mapping,
         application.accepted-status-list-hosts.*,
         application.verification-ttl,
+        application.verification-claim-timeout-seconds,
         webhook.callback-uri,
         application.hsm.host,
         application.hsm.port,

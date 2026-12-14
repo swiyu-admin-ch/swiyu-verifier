@@ -24,6 +24,14 @@ public class ApplicationProperties {
     @NotNull
     private Integer verificationTTL;
 
+    /**
+     * Seconds after which the claim on a verification that is being processed is considered stale, so that a retry
+     * of the wallet may take it over, e.g. because the instance processing it died. Must exceed the longest expected
+     * processing time of a presentation.
+     */
+    @Min(1)
+    private int verificationClaimTimeoutSeconds = 120;
+
     @NotNull
     private String externalUrl;
 

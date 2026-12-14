@@ -77,6 +77,10 @@
              jackson-databind -->
         <jackson-2-bom.version>2.22.4</jackson-2-bom.version>
         <jackson-bom.version>3.2.4</jackson-bom.version>
+        <!-- Fixes CVE-2026-147430 (SNYK-JAVA-IONETTY-24222452) -->
+        <netty.version>4.2.22.Final</netty.version>
+        <!-- Fixes CVE-2026-92877 (SNYK-JAVA-ORGGLASSFISHJAXB-20883142) -->
+        <glassfish-jaxb.version>4.0.10</glassfish-jaxb.version>
     </properties>
 
     <dependencyManagement>

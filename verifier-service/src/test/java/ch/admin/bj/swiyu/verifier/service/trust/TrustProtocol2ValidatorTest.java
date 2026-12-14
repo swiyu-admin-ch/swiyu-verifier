@@ -20,7 +20,6 @@ import com.nimbusds.jwt.SignedJWT;
 
 import ch.admin.bj.swiyu.verifier.service.publickey.DidResolverFacade;
 import ch.admin.bj.swiyu.verifier.service.statuslist.StatusListResolver;
-import ch.admin.bj.swiyu.jwtvalidator.DidJwtValidator;
 
 /**
  * Unit tests for {@link TrustProtocol2Validator}.
@@ -240,6 +239,57 @@ class TrustProtocol2ValidatorTest {
         assertThat(marker.isTrusted()).isFalse();
     }
 
+    @Test
+    void isTrusted_whenExactlyOneValidPiTlsContainsVct_thenGucTmIsSet() {
+        // given: exactly one valid piTLS (stored 1:1) that lists the issued VCT as protected
+        when(statementProvider.getAllIssuanceStatementsFor(anyString()))
+                .thenReturn(statementsWithPiaTs(List.of(piaTsFor(ISSUER_DID, TRUSTED_VCT))));
+
+        // act
+        var marker = validator.isTrusted(ISSUER_DID, TRUSTED_VCT);
+
+        // assert
+        assertThat(marker.governedUseCaseTrustMarker())
+                .as("gucTM must be set when the single valid piTLS protects the issued VCT")
+                .isTrue();
+        assertThat(marker.isTrusted()).isTrue();
+    }
+
+    @Test
+    void isTrusted_whenValidPiTlsDoesNotContainVct_thenGucTmIsNotSet() {
+        // given: the single valid piTLS protects other VCTs only
+        var otherVctPiTls = trustStatementGenerator.generatePiTlsJwt(TRUST_ROOT_KID, OTHER_VCT);
+        when(statementProvider.getAllIssuanceStatementsFor(anyString()))
+                .thenReturn(statementsWithPiTls(otherVctPiTls, List.of(piaTsFor(ISSUER_DID, TRUSTED_VCT))));
+
+        // act
+        var marker = validator.isTrusted(ISSUER_DID, TRUSTED_VCT);
+
+        // assert
+        assertThat(marker.governedUseCaseTrustMarker())
+                .as("gucTM must not be set when the valid piTLS does not protect the issued VCT")
+                .isFalse();
+        assertThat(marker.isTrusted())
+                .as("a non-governed VCT does not require gucaTM, so the issuer stays trusted")
+                .isTrue();
+    }
+
+    @Test
+    void isTrusted_whenPiTlsInvalid_thenGucTmDefaultsToGoverned() {
+        // given: an invalid piTLS is filtered out by the cache service -> no protection info available
+        when(statementProvider.getAllIssuanceStatementsFor(anyString()))
+                .thenReturn(statementsWithPiTls(null, List.of(piaTsFor(ISSUER_DID, TRUSTED_VCT))));
+
+        // act
+        var marker = validator.isTrusted(ISSUER_DID, TRUSTED_VCT);
+
+        // assert
+        assertThat(marker.governedUseCaseTrustMarker())
+                .as("without a valid piTLS the VCT is assumed to be governed (current default)")
+                .isTrue();
+        assertThat(marker.isTrusted()).isTrue();
+    }
+
     /**
      * Builds the statement set as returned by {@link TrustStatementCacheService} for an
      * issuer: {@code idTS}, {@code ncTLS}, {@code piTLS} plus the supplied {@code piaTS}.
@@ -263,14 +313,18 @@ class TrustProtocol2ValidatorTest {
      * @return the serialized statement list handed to the trust statement verifier
      */
     private List<String> statementsWithIdTs(SignedJWT idTs, List<SignedJWT> piaTs) {
-        return buildStatements(idTs, compliantActorNcTls(), piaTs);
+        return buildStatements(idTs, compliantActorNcTls(), protectedVctPiTls(), piaTs);
     }
 
     private List<String> statementsWithNcTls(SignedJWT ncTls, List<SignedJWT> piaTs) {
-        return buildStatements(idTs(), ncTls, piaTs);
+        return buildStatements(idTs(), ncTls, protectedVctPiTls(), piaTs);
     }
 
-    private List<String> buildStatements(SignedJWT idTs, SignedJWT ncTls, List<SignedJWT> piaTs) {
+    private List<String> statementsWithPiTls(SignedJWT piTls, List<SignedJWT> piaTs) {
+        return buildStatements(idTs(), compliantActorNcTls(), piTls, piaTs);
+    }
+
+    private List<String> buildStatements(SignedJWT idTs, SignedJWT ncTls, SignedJWT piTls, List<SignedJWT> piaTs) {
         List<SignedJWT> statements = new ArrayList<>();
         if (idTs != null) {
             statements.add(idTs);
@@ -278,7 +332,9 @@ class TrustProtocol2ValidatorTest {
         if (ncTls != null) {
             statements.add(ncTls);
         }
-        statements.add(trustStatementGenerator.generatePiTlsJwt(TRUST_ROOT_KID, TRUSTED_VCT));
+        if (piTls != null) {
+            statements.add(piTls);
+        }
         statements.addAll(piaTs);
         return statements.stream().map(SignedJWT::serialize).toList();
     }
@@ -289,6 +345,10 @@ class TrustProtocol2ValidatorTest {
 
     private SignedJWT compliantActorNcTls() {
         return trustStatementGenerator.generateNcTlsJwt(TRUST_ROOT_KID, "someOtherDid");
+    }
+
+    private SignedJWT protectedVctPiTls() {
+        return trustStatementGenerator.generatePiTlsJwt(TRUST_ROOT_KID, TRUSTED_VCT);
     }
 
     private SignedJWT piaTsFor(String subject, String vct) {

@@ -42,15 +42,12 @@ class TrustProtocol2ValidatorTest {
     @Mock
     private StatusListResolver statusListResolverAdapter;
     @Mock
-    private DidJwtValidator jwtValidator;
-    @Mock
     private DidResolverFacade keyLoader;
 
     @Mock
     private TrustRegistryProperties trustRegistryProperties;
 
     private TrustProtocol2Validator validator;
-    private ECKey mockKey;
     private static final String TRUST_ROOT = "did:webvh:testscid:anchor1";
     private static final String TRUST_ROOT_KID = TRUST_ROOT + "#key-1";
     private static final String ISSUER_DID = "did:webvh:testscid:issuer";
@@ -65,7 +62,7 @@ class TrustProtocol2ValidatorTest {
         MockitoAnnotations.openMocks(this);
         validator = new TrustProtocol2Validator(statementProvider, trustRegistryProperties);
         when(trustRegistryProperties.getTrustIssuerDid()).thenReturn(TRUST_ROOT);
-        mockKey = new ECKeyGenerator(Curve.P_256).keyID(TRUST_ROOT_KID).generate();
+        ECKey mockKey = new ECKeyGenerator(Curve.P_256).keyID(TRUST_ROOT_KID).generate();
         trustStatementGenerator = new TestTrustStatementGenerator(mockKey);
 
         when(keyLoader.resolveKey(anyString())).thenReturn(mockKey.toPublicJWK());
@@ -117,6 +114,55 @@ class TrustProtocol2ValidatorTest {
         // assert
         assertThat(marker.identityTrustMarker())
                 .as("an idTS for another actor must not set viTM for this issuer")
+                .isFalse();
+        assertThat(marker.isTrusted()).isFalse();
+    }
+
+    @Test
+    void isTrusted_whenExactlyOneValidNcTlsAndActorNotListed_thenCaTmIsSet() {
+        // given: exactly one valid ncTLS (stored 1:1) that does not list the actor
+        when(statementProvider.getAllIssuanceStatementsFor(anyString()))
+                .thenReturn(statementsWithPiaTs(List.of(piaTsFor(ISSUER_DID, TRUSTED_VCT))));
+
+        // act
+        var marker = validator.isTrusted(ISSUER_DID, TRUSTED_VCT);
+
+        // assert
+        assertThat(marker.compliantActorTrustMarker())
+                .as("caTM must be set when a valid ncTLS does not list the actor")
+                .isTrue();
+        assertThat(marker.isTrusted()).isTrue();
+    }
+
+    @Test
+    void isTrusted_whenActorListedInNcTls_thenCaTmIsNotSet() {
+        // given: the single valid ncTLS lists the actor as non-compliant
+        var ncTlsListingIssuer = trustStatementGenerator.generateNcTlsJwt(TRUST_ROOT_KID, ISSUER_DID);
+        when(statementProvider.getAllIssuanceStatementsFor(anyString()))
+                .thenReturn(statementsWithNcTls(ncTlsListingIssuer, List.of(piaTsFor(ISSUER_DID, TRUSTED_VCT))));
+
+        // act
+        var marker = validator.isTrusted(ISSUER_DID, TRUSTED_VCT);
+
+        // assert
+        assertThat(marker.compliantActorTrustMarker())
+                .as("caTM must not be set when the valid ncTLS lists the actor as non-compliant")
+                .isFalse();
+        assertThat(marker.isTrusted()).isFalse();
+    }
+
+    @Test
+    void isTrusted_whenNcTlsInvalid_thenCaTmIsNotSet() {
+        // given: an invalid ncTLS is filtered out by the cache service -> verifier receives none
+        when(statementProvider.getAllIssuanceStatementsFor(anyString()))
+                .thenReturn(statementsWithNcTls(null, List.of(piaTsFor(ISSUER_DID, TRUSTED_VCT))));
+
+        // act
+        var marker = validator.isTrusted(ISSUER_DID, TRUSTED_VCT);
+
+        // assert
+        assertThat(marker.compliantActorTrustMarker())
+                .as("caTM requires a valid ncTLS and must not be set otherwise")
                 .isFalse();
         assertThat(marker.isTrusted()).isFalse();
     }
@@ -217,11 +263,21 @@ class TrustProtocol2ValidatorTest {
      * @return the serialized statement list handed to the trust statement verifier
      */
     private List<String> statementsWithIdTs(SignedJWT idTs, List<SignedJWT> piaTs) {
+        return buildStatements(idTs, compliantActorNcTls(), piaTs);
+    }
+
+    private List<String> statementsWithNcTls(SignedJWT ncTls, List<SignedJWT> piaTs) {
+        return buildStatements(idTs(), ncTls, piaTs);
+    }
+
+    private List<String> buildStatements(SignedJWT idTs, SignedJWT ncTls, List<SignedJWT> piaTs) {
         List<SignedJWT> statements = new ArrayList<>();
         if (idTs != null) {
             statements.add(idTs);
         }
-        statements.add(trustStatementGenerator.generateNcTlsJwt(TRUST_ROOT_KID, "someOtherDid"));
+        if (ncTls != null) {
+            statements.add(ncTls);
+        }
         statements.add(trustStatementGenerator.generatePiTlsJwt(TRUST_ROOT_KID, TRUSTED_VCT));
         statements.addAll(piaTs);
         return statements.stream().map(SignedJWT::serialize).toList();
@@ -229,6 +285,10 @@ class TrustProtocol2ValidatorTest {
 
     private SignedJWT idTs() {
         return trustStatementGenerator.generateIdTsJwt(TRUST_ROOT_KID, ISSUER_DID);
+    }
+
+    private SignedJWT compliantActorNcTls() {
+        return trustStatementGenerator.generateNcTlsJwt(TRUST_ROOT_KID, "someOtherDid");
     }
 
     private SignedJWT piaTsFor(String subject, String vct) {

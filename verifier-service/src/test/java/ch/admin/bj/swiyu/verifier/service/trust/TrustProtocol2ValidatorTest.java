@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import ch.admin.bj.swiyu.verifier.common.config.TrustRegistryProperties;
-import ch.admin.bj.swiyu.verifier.service.publickey.LoadingPublicKeyOfIssuerFailedException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -24,13 +24,16 @@ import ch.admin.bj.swiyu.jwtvalidator.DidJwtValidator;
 
 /**
  * Unit tests for {@link TrustProtocol2Validator}.
- * The real {@link ch.admin.bj.swiyu.tsverifier.TrustStatementVerifier} is
- * replaced
- * by a test double (see
- * {@code src/test/java/ch/admin/bj/swiyu/tsverifier/TrustStatementVerifier.java})
- * that returns configurable data. This allows us to focus on the orchestration
- * logic
- * inside the validator without needing real JWTs, signatures or network calls.
+ * The real {@link ch.admin.bj.swiyu.tsverifier.TrustStatementVerifier} is used
+ * to evaluate the statements; the {@link TrustStatementCacheService} is mocked
+ * so no network calls are required.
+ *
+ * <p>The tests focus on the governed-use-case authorization trust marker
+ * ({@code gucaTM}) for issuers when the Trust Registry returns <b>multiple</b>
+ * {@code piaTS}. Per Trust Protocol 2.0, {@code gucaTM} must be set as soon as
+ * <em>at least one</em> of the applicable (i.e. valid, non-filtered) statements
+ * authorizes the issued VCT; a second statement for another VCT must neither
+ * override nor suppress it.</p>
  */
 class TrustProtocol2ValidatorTest {
 
@@ -51,14 +54,11 @@ class TrustProtocol2ValidatorTest {
     private static final String TRUST_ROOT = "did:webvh:testscid:anchor1";
     private static final String TRUST_ROOT_KID = TRUST_ROOT + "#key-1";
     private static final String ISSUER_DID = "did:webvh:testscid:issuer";
+    private static final String OTHER_ISSUER_DID = "did:webvh:testscid:otherIssuer";
     private static final String TRUSTED_VCT = "urn::trusted:test:vct";
+    private static final String OTHER_VCT = "urn::other:test:vct";
+    private static final String THIRD_VCT = "urn::third:test:vct";
     private TestTrustStatementGenerator trustStatementGenerator;
-    /**
-     * List of valid trust statements
-     */
-    private List<SignedJWT> trustStatements;
-
-
 
     @BeforeEach
     void setUp() throws Exception {
@@ -70,24 +70,169 @@ class TrustProtocol2ValidatorTest {
 
         when(keyLoader.resolveKey(anyString())).thenReturn(mockKey.toPublicJWK());
         when(statusListResolverAdapter.resolveStatusList(anyString())).then(a -> trustStatementGenerator.generateTokenStatusList(TRUST_ROOT_KID, a.getArgument(0)));
-
-        trustStatements = List.of(
-            trustStatementGenerator.generateIdTsJwt(TRUST_ROOT_KID, ISSUER_DID),
-            trustStatementGenerator.generateNcTlsJwt(TRUST_ROOT_KID, "someOtherDid"),
-            trustStatementGenerator.generatePiTlsJwt(TRUST_ROOT_KID, TRUSTED_VCT),
-            trustStatementGenerator.generatePiaTsJwt(TRUST_ROOT_KID, ISSUER_DID, TRUSTED_VCT)
-        );
     }
 
     @Test
-    void isTrusted_returnsTrueWhenIssuerMarkersIndicateTrust() throws LoadingPublicKeyOfIssuerFailedException {
-        // arrange: stub verifier to return a TrustVerificationResult with a trusted
-        // marker
-        // Build Valid Trust Statements linked to the status list
+    void isTrusted_whenExactlyOneValidIdTs_thenViTmIsSet() {
+        // given: one idTS for the issuer available
         when(statementProvider.getAllIssuanceStatementsFor(anyString()))
-                .thenReturn(trustStatements.stream().map(SignedJWT::serialize).toList());
+                .thenReturn(statementsWithPiaTs(List.of(piaTsFor(ISSUER_DID, TRUSTED_VCT))));
 
-        var verificationResult = validator.isTrusted(ISSUER_DID, TRUSTED_VCT);
-        assertThat(verificationResult.isTrusted()).as("Issuer should be trusted when markers indicate trust").isTrue();
+        // act
+        var marker = validator.isTrusted(ISSUER_DID, TRUSTED_VCT);
+
+        // assert
+        assertThat(marker.identityTrustMarker())
+                .as("viTM must be set for the single valid idTS of the issuer")
+                .isTrue();
+        assertThat(marker.isTrusted()).isTrue();
+    }
+
+    @Test
+    void isTrusted_whenIdTsInvalid_thenViTmIsNotSet() {
+        // given: 1 invalid idTS -> verifier receives no idTS
+        when(statementProvider.getAllIssuanceStatementsFor(anyString()))
+                .thenReturn(statementsWithIdTs(null, List.of(piaTsFor(ISSUER_DID, TRUSTED_VCT))));
+
+        // act
+        var marker = validator.isTrusted(ISSUER_DID, TRUSTED_VCT);
+
+        // assert
+        assertThat(marker.identityTrustMarker())
+                .as("viTM requires a valid idTS and must not be set otherwise")
+                .isFalse();
+        assertThat(marker.isTrusted()).isFalse();
+    }
+
+    @Test
+    void isTrusted_whenIdTsBelongsToAnotherActor_thenViTmIsNotSet() {
+        // given: idTS is available but issued for a different actor
+        var foreignIdTs = trustStatementGenerator.generateIdTsJwt(TRUST_ROOT_KID, OTHER_ISSUER_DID);
+        when(statementProvider.getAllIssuanceStatementsFor(anyString()))
+                .thenReturn(statementsWithIdTs(foreignIdTs, List.of(piaTsFor(ISSUER_DID, TRUSTED_VCT))));
+
+        // act
+        var marker = validator.isTrusted(ISSUER_DID, TRUSTED_VCT);
+
+        // assert
+        assertThat(marker.identityTrustMarker())
+                .as("an idTS for another actor must not set viTM for this issuer")
+                .isFalse();
+        assertThat(marker.isTrusted()).isFalse();
+    }
+
+    @Test
+    void isTrusted_whenMultiplePiaTsAndOneAuthorizesIssuedVct_thenGucaTmIsSet() {
+        // given: three piaTS, only the 2nd authorizes the issued VCT
+        when(statementProvider.getAllIssuanceStatementsFor(anyString()))
+                .thenReturn(statementsWithPiaTs(List.of(
+                        piaTsFor(ISSUER_DID, OTHER_VCT),
+                        piaTsFor(ISSUER_DID, TRUSTED_VCT),
+                        piaTsFor(ISSUER_DID, THIRD_VCT))));
+
+        // act
+        var marker = validator.isTrusted(ISSUER_DID, TRUSTED_VCT);
+
+        // assert: the matching statement must not be shadowed by the others
+        assertThat(marker.governedUseCaseTrustMarker()).isTrue();
+        assertThat(marker.governedUseCaseAuthorizationTrustMarker())
+                .as("gucaTM must be set when at least one piaTS authorizes the issued VCT")
+                .isTrue();
+        assertThat(marker.isTrusted()).isTrue();
+    }
+
+    @Test
+    void isTrusted_whenMultiplePiaTsButNoneAuthorizesIssuedVct_thenGucaTmIsNotSet() {
+        // given: piaTS exist, but only for other VCTs
+        when(statementProvider.getAllIssuanceStatementsFor(anyString()))
+                .thenReturn(statementsWithPiaTs(List.of(
+                        piaTsFor(ISSUER_DID, OTHER_VCT),
+                        piaTsFor(ISSUER_DID, THIRD_VCT))));
+
+        // act
+        var marker = validator.isTrusted(ISSUER_DID, TRUSTED_VCT);
+
+        // assert
+        assertThat(marker.governedUseCaseTrustMarker()).isTrue();
+        assertThat(marker.governedUseCaseAuthorizationTrustMarker())
+                .as("gucaTM must stay unset when no piaTS authorizes the issued VCT")
+                .isFalse();
+        assertThat(marker.isTrusted()).isFalse();
+    }
+
+    @Test
+    void isTrusted_whenNoValidPiaTsAvailable_thenGucaTmIsNotSet() {
+        // given: all piaTS are invalid -> verifier only receives the remaining issuance statements
+        when(statementProvider.getAllIssuanceStatementsFor(anyString()))
+                .thenReturn(statementsWithPiaTs(List.of()));
+
+        // act
+        var marker = validator.isTrusted(ISSUER_DID, TRUSTED_VCT);
+
+        // assert
+        assertThat(marker.governedUseCaseAuthorizationTrustMarker())
+                .as("gucaTM requires at least one valid piaTS, even if the VCT is governed")
+                .isFalse();
+        assertThat(marker.isTrusted()).isFalse();
+    }
+
+    @Test
+    void isTrusted_whenPiaTsForIssuedVctBelongsToAnotherActor_thenGucaTmIsNotSet() {
+        // given: a piaTS for the issued VCT exists, but it was issued for a different actor
+        when(statementProvider.getAllIssuanceStatementsFor(anyString()))
+                .thenReturn(statementsWithPiaTs(List.of(
+                        piaTsFor(OTHER_ISSUER_DID, TRUSTED_VCT),
+                        piaTsFor(ISSUER_DID, OTHER_VCT))));
+
+        // act
+        var marker = validator.isTrusted(ISSUER_DID, TRUSTED_VCT);
+
+        // assert
+        assertThat(marker.governedUseCaseAuthorizationTrustMarker())
+                .as("a piaTS issued to another actor must not authorize this issuer")
+                .isFalse();
+        assertThat(marker.isTrusted()).isFalse();
+    }
+
+    /**
+     * Builds the statement set as returned by {@link TrustStatementCacheService} for an
+     * issuer: {@code idTS}, {@code ncTLS}, {@code piTLS} plus the supplied {@code piaTS}.
+     *
+     * <p>The cache service only returns statements that passed validation, so the
+     * {@code piaTS} passed here represent the <em>valid</em> statements.</p>
+     *
+     * @param piaTs the valid piaTS statements available for the issuer
+     * @return the serialized statement list handed to the trust statement verifier
+     */
+    private List<String> statementsWithPiaTs(List<SignedJWT> piaTs) {
+        return statementsWithIdTs(idTs(), piaTs);
+    }
+
+    /**
+     * Builds the statement set for an issuer with an explicit {@code idTS}.
+     *
+     * @param idTs  the idTS to include, or {@code null} to omit it (as the cache service does
+     *              for an invalid statement)
+     * @param piaTs the valid piaTS statements available for the issuer
+     * @return the serialized statement list handed to the trust statement verifier
+     */
+    private List<String> statementsWithIdTs(SignedJWT idTs, List<SignedJWT> piaTs) {
+        List<SignedJWT> statements = new ArrayList<>();
+        if (idTs != null) {
+            statements.add(idTs);
+        }
+        statements.add(trustStatementGenerator.generateNcTlsJwt(TRUST_ROOT_KID, "someOtherDid"));
+        statements.add(trustStatementGenerator.generatePiTlsJwt(TRUST_ROOT_KID, TRUSTED_VCT));
+        statements.addAll(piaTs);
+        return statements.stream().map(SignedJWT::serialize).toList();
+    }
+
+    private SignedJWT idTs() {
+        return trustStatementGenerator.generateIdTsJwt(TRUST_ROOT_KID, ISSUER_DID);
+    }
+
+    private SignedJWT piaTsFor(String subject, String vct) {
+        return trustStatementGenerator.generatePiaTsJwt(TRUST_ROOT_KID, subject, vct);
     }
 }
+

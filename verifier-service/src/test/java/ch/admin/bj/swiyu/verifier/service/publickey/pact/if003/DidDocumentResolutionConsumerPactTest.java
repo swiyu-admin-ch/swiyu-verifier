@@ -8,6 +8,7 @@ import au.com.dius.pact.consumer.junit5.PactTestFor;
 import au.com.dius.pact.core.model.PactSpecVersion;
 import au.com.dius.pact.core.model.V4Pact;
 import au.com.dius.pact.core.model.annotations.Pact;
+import ch.admin.bj.swiyu.didresolveradapter.DidResolverException;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -109,10 +110,19 @@ class DidDocumentResolutionConsumerPactTest {
                 "verificationMethodId", VERIFICATION_METHOD_ID);
     }
 
+    /**
+     * Asserts that a failing DID log retrieval fails closed: the HTTP error is propagated as the
+     * cause of a {@link DidResolverException} instead of a key being returned.
+     *
+     * @param mockServer the mocked base registry
+     * @param expectedStatus the HTTP status the base registry responded with
+     */
     private static void assertResponseFailure(final MockServer mockServer, final int expectedStatus) {
         assertThatThrownBy(() -> buildDidResolverFacade(mockServer).resolveKey(VERIFICATION_METHOD_ID))
-                .isInstanceOf(RestClientResponseException.class)
-                .satisfies(exception -> assertThat(((RestClientResponseException) exception).getStatusCode().value())
+                .isInstanceOf(DidResolverException.class)
+                .hasCauseInstanceOf(RestClientResponseException.class)
+                .satisfies(exception -> assertThat(
+                        ((RestClientResponseException) exception.getCause()).getStatusCode().value())
                         .isEqualTo(expectedStatus));
     }
 }

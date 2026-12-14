@@ -106,6 +106,13 @@ spring:
     properties:
       hibernate:
         default_schema: ${POSTGRES_DB_SCHEMA:public}
+
+database:
+  # PostgreSQL idle_in_transaction_session_timeout applied to every pooled connection, so the session (and its locks)
+  # of a transaction that stops making progress is ended. Must be longer than the longest pause inside a transaction.
+  # Plain numbers are seconds, 0 disables it.
+  idle-in-transaction-timeout: ${DB_IDLE_IN_TRANSACTION_TIMEOUT:120s}
+
 springdoc:
   swagger-ui:
     path: swagger-ui.html

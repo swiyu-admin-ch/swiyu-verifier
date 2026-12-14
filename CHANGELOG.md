@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Added
 - Support referencing an already-published verification query public statement by `vqps_jti` when creating a verification `(swiyu-verifier #478)`
+- Added `DB_IDLE_IN_TRANSACTION_TIMEOUT` (default `120s`), which sets PostgreSQL's
+  `idle_in_transaction_session_timeout` on every pooled connection, so a paused or hung instance no longer
+  holds row locks until its connection is closed. An init SQL configured via
+  `SPRING_DATASOURCE_HIKARI_CONNECTIONINITSQL` keeps working `(#1589)`
 
 ## Changed
 

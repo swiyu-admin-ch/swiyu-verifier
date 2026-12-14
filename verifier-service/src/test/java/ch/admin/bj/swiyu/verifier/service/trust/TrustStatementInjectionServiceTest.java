@@ -5,6 +5,7 @@ import ch.admin.bj.swiyu.verifier.common.config.ApplicationProperties;
 import ch.admin.bj.swiyu.verifier.domain.management.ConfigurationOverride;
 import ch.admin.bj.swiyu.verifier.domain.management.Management;
 import ch.admin.bj.swiyu.verifier.dto.requestobject.RequestObjectDto;
+import ch.admin.bj.swiyu.verifier.dto.requestobject.VerifierInfoEntryDto;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.MACSigner;
@@ -82,6 +83,32 @@ class TrustStatementInjectionServiceTest {
                 .anySatisfy(entry -> assertThat(entry.getData()).isEqualTo(pvaTsPAN))
                 .anySatisfy(entry -> assertThat(entry.getData()).isEqualTo(pvaTsBirth))
                 .anySatisfy(entry -> assertThat(entry.getData()).isEqualTo(pvaTsAddress));
+    }
+
+    @Test
+    void injectVerifierInfo_whenOneOfMultiplePvaTsInvalid_thenAllOtherValidPvaTsAreStillInjected() throws Exception {
+        String validPvaTsPAN = buildJwt(List.of("ahv_number"), Instant.now().plusSeconds(3600));
+        String invalidPvaTs = buildJwt(List.of("birth_date"), Instant.now().plusSeconds(3600));
+        String validPvaTsAddress = buildJwt(List.of("address"), Instant.now().plusSeconds(3600));
+        String idTs = buildJwt(List.of(), Instant.now().plusSeconds(3600));
+
+        when(cacheService.getIdentityTrustStatement(VERIFIER_DID)).thenReturn(idTs);
+        when(cacheService.getProtectedVerificationAuthorizationTrustStatements(VERIFIER_DID))
+                .thenReturn(List.of(validPvaTsPAN, invalidPvaTs, validPvaTsAddress));
+
+        // The invalid statement is deliberately placed in the middle: a failed signature
+        // verification must not abort the loop and drop the valid statement after it.
+        doThrow(new JwtValidatorException("bad signature")).when(validator).validateSignature(eq(invalidPvaTs));
+
+        RequestObjectDto result = injectionService.injectVerifierInfo(
+                RequestObjectDto.builder().build(), VERIFIER_DID, managementEntity);
+
+        var injectedJwts = result.getVerifierInfo().stream().map(VerifierInfoEntryDto::getData).toList();
+        assertThat(injectedJwts)
+                .as("idTS and every valid pvaTS must be injected, the invalid pvaTS must be skipped")
+                .containsExactlyInAnyOrder(idTs, validPvaTsPAN, validPvaTsAddress)
+                .doesNotContain(invalidPvaTs);
+        verify(cacheService).invalidateAllTrustStatements(VERIFIER_DID);
     }
 
     @Test

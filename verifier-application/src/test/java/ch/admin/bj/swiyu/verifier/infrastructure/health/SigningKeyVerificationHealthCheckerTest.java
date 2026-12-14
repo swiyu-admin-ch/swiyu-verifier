@@ -10,11 +10,14 @@ import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.JWSSigner;
 import com.nimbusds.jose.crypto.ECDSASigner;
+import com.nimbusds.jose.crypto.Ed25519Signer;
 import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.KeyType;
+import com.nimbusds.jose.jwk.OctetKeyPair;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
+import com.nimbusds.jose.jwk.gen.OctetKeyPairGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.BeforeEach;
@@ -279,6 +282,71 @@ class SigningKeyVerificationHealthCheckerTest {
         assertThat(health.getDetails().get("signingKeyVerificationMethod"))
                 .asString()
                 .contains("Verification failed for");
+    }
+
+    @Test
+    void performCheck_shouldReturnUp_whenSigningKeyIsEd25519() throws Exception {
+        // Given
+        OctetKeyPair ed25519Key = new OctetKeyPairGenerator(Curve.Ed25519)
+                .keyID("ed25519-key")
+                .generate();
+        stubResolveKey(didResolverFacade, TEST_VERIFICATION_METHOD, ed25519Key.toPublicJWK());
+        stubEd25519Signing(ed25519Key);
+
+        Health.Builder builder = Health.up();
+
+        // When
+        healthChecker.performCheck(builder);
+
+        // Then
+        Health health = builder.build();
+        assertThat(health.getStatus()).isEqualTo(Status.UP);
+        assertThat(health.getDetails()).containsEntry("signingKeyVerificationMethod", TEST_VERIFICATION_METHOD);
+    }
+
+    @Test
+    void performCheck_shouldReturnDown_whenEd25519SignatureVerificationFails() throws Exception {
+        // Given – the JWT is signed with one Ed25519 key but verified against another one
+        OctetKeyPair signingKey = new OctetKeyPairGenerator(Curve.Ed25519)
+                .keyID("ed25519-signing-key")
+                .generate();
+        OctetKeyPair otherKey = new OctetKeyPairGenerator(Curve.Ed25519)
+                .keyID("ed25519-other-key")
+                .generate();
+
+        stubResolveKey(didResolverFacade, TEST_VERIFICATION_METHOD, otherKey.toPublicJWK());
+        stubEd25519Signing(signingKey);
+
+        Health.Builder builder = Health.up();
+
+        // When
+        healthChecker.performCheck(builder);
+
+        // Then
+        Health health = builder.build();
+        assertThat(health.getStatus()).isEqualTo(Status.DOWN);
+        assertThat(health.getDetails().get("signingKeyVerificationMethod"))
+                .asString()
+                .contains("Verification failed for");
+    }
+
+    /**
+     * Stubs {@link JwtSigningService} to return a JWT signed with the given Ed25519 key.
+     *
+     * @param key The Ed25519 key pair used for signing
+     * @throws JOSEException if the JWT cannot be signed
+     */
+    private void stubEd25519Signing(OctetKeyPair key) {
+        when(jwtSigningService.signJwt(any(), any(ConfigurationOverride.class)))
+                .thenAnswer(invocation -> {
+                    JWTClaimsSet claimsSet = invocation.getArgument(0, JWTClaimsSet.class);
+                    JWSHeader header = new JWSHeader.Builder(com.nimbusds.jose.JWSAlgorithm.Ed25519)
+                            .keyID("did:override#key1")
+                            .build();
+                    SignedJWT signedJwt = new SignedJWT(header, claimsSet);
+                    signedJwt.sign(new Ed25519Signer(key));
+                    return signedJwt;
+                });
     }
 
     @Test

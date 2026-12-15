@@ -13,4 +13,5 @@ public class WebConfig implements WebMvcConfigurer {
                 .allowedOrigins("https://confluence.bit.admin.ch")
                 .allowedMethods("*");
     }
+
 }

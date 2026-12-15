@@ -29,6 +29,7 @@ public class TestTrustStatementGenerator {
                 """
                         {
                             "sub": "%s",
+                            "jti": "07f289d5-8b1f-4604-bf72-53bdcb71ee05",
                             "iat": 1690360968,
                             "exp": 32503676400,
                             "status":  {
@@ -124,6 +125,7 @@ public class TestTrustStatementGenerator {
                 """
                         {
                           "iat": 1690360968,
+                          "jti": "07f289d5-8b1f-4604-bf72-53bdcb71ee05",
                           "exp": 32503676400,
                           "status": {
                             "status_list": {

@@ -11,6 +11,7 @@ import lombok.Builder;
 
 import java.net.URI;
 import java.util.List;
+import java.util.UUID;
 
 @Builder
 @Schema(name = "CreateVerificationManagement")
@@ -68,6 +69,10 @@ public record CreateVerificationManagementDto(
                 "into subsequent Authorization Requests.")
         @JsonProperty("verification_purpose")
         VerificationPurposeDto verificationPurpose,
+
+        @Schema(description = "JTI of an already-published vqPS. Mutually exclusive with verification_purpose.")
+        @JsonProperty("vqps_jti")
+        UUID vqpsJti,
 
         @RedirectUri
         @Schema(description = "Optional absolute URI to redirect the user after the verification process. Must contain a session_nonce parameter.",

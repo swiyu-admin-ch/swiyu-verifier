@@ -74,24 +74,26 @@ public class ManagementTransactionalService {
      *
      * @param dcqlQuery                    the parsed DCQL query
      * @param request                      the creation request DTO
-     * @param responseSpecificationBuilder builder for the response specification
+     * @param responseSpecification        response specification
      * @param vqpsQueryHash                optional SHA-256 query hash linking this session to a cached vqPS JWT (PK of {@code vqps_cache})
      * @param redirectURI                  optional redirect URI for the response
      */
     @Transactional
     public Management saveNewManagement(DcqlQuery dcqlQuery,
                                         CreateVerificationManagementDto request,
-                                        ResponseSpecification.ResponseSpecificationBuilder responseSpecificationBuilder,
+                                        ResponseSpecification responseSpecification,
                                         String vqpsQueryHash,
+                                        UUID vqpsJti,
                                         URI redirectURI) {
         return repository.save(Management.builder()
                 .expirationInSeconds(applicationProperties.getVerificationTTL())
                 .dcqlQuery(dcqlQuery)
                 .jwtSecuredAuthorizationRequest(requireNonNullElse(request.jwtSecuredAuthorizationRequest(), true))
-                .responseSpecification(responseSpecificationBuilder.build())
+                .responseSpecification(responseSpecification)
                 .acceptedIssuerDids(request.acceptedIssuerDids())
                 .configurationOverride(ManagementMapper.toSigningOverride(request.configuration_override()))
                 .vqpsQueryHash(vqpsQueryHash)
+                .vqpsJti(vqpsJti)
                 .redirectURI(redirectURI)
                 .build()
                 .resetExpiresAt());

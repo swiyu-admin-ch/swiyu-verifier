@@ -23,7 +23,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
-class CallbackDispatchSchedulerTest {
+class WebhookEventProcessorTest {
     @Mock
     private WebhookProperties webhookProperties;
     @Mock
@@ -43,7 +43,7 @@ class CallbackDispatchSchedulerTest {
     private CallbackEventProducer callbackEventProducer;
 
     @InjectMocks
-    private CallbackDispatchScheduler callbackDispatchScheduler;
+    private WebhookEventProcessor webhookEventProcessor;
 
     @BeforeEach
     void setUp() {
@@ -81,7 +81,7 @@ class CallbackDispatchSchedulerTest {
         when(responseSpec.toBodilessEntity()).thenReturn(Mono.empty());
         when(requestHeadersSpec.retrieve()).thenReturn(responseSpec);
 
-        callbackDispatchScheduler.triggerProcessCallback();
+        webhookEventProcessor.triggerProcessCallback();
 
         verify(webClient).post();
         verify(callbackEventRepository).delete(event);
@@ -110,7 +110,7 @@ class CallbackDispatchSchedulerTest {
         );
         when(requestHeadersSpec.retrieve()).thenReturn(responseSpec);
 
-        callbackDispatchScheduler.triggerProcessCallback();
+        webhookEventProcessor.triggerProcessCallback();
 
         verify(callbackEventRepository, never()).delete(event);
     }
@@ -147,7 +147,7 @@ class CallbackDispatchSchedulerTest {
                 Mono.empty()
         );
 
-        callbackDispatchScheduler.triggerProcessCallback();
+        webhookEventProcessor.triggerProcessCallback();
 
         verify(callbackEventRepository, never()).delete(failing);
         verify(callbackEventRepository).delete(succeeding);

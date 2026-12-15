@@ -18,7 +18,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class CallbackDispatchScheduler {
+public class WebhookEventProcessor {
 
     private final WebhookProperties webhookProperties;
     private final CallbackEventRepository callbackEventRepository;

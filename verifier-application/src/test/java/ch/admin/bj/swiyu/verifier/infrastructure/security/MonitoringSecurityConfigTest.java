@@ -1,6 +1,8 @@
 package ch.admin.bj.swiyu.verifier.infrastructure.security;
 
+import ch.admin.bj.swiyu.verifier.infrastructure.config.ManagementEndpointSecurityProperties;
 import ch.admin.bj.swiyu.verifier.infrastructure.config.MonitoringBasicAuthProperties;
+import ch.admin.bj.swiyu.verifier.infrastructure.config.MonitoringEndpointSecurityProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -17,11 +19,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(useDefaultFilters = false)
 @Import({WebSecurityConfig.class, MonitoringSecurityConfig.class})
-@EnableConfigurationProperties(MonitoringBasicAuthProperties.class)
+@EnableConfigurationProperties({MonitoringBasicAuthProperties.class, ManagementEndpointSecurityProperties.class, MonitoringEndpointSecurityProperties.class})
 @TestPropertySource(properties = {
-        "monitoring.basic-auth.enabled=true",
-        "monitoring.basic-auth.username=prometheus-user",
-        "monitoring.basic-auth.password=correct-prometheus-password"
+        "application.security.monitoring.basic-auth.enabled=true",
+        "application.security.monitoring.basic-auth.username=prometheus-user",
+        "application.security.monitoring.basic-auth.password=correct-prometheus-password",
+        "application.security.management.oauth-resource-server-enabled=false",
+        "application.security.monitoring.oauth-resource-server-enabled=false"
 })
 class MonitoringSecurityConfigTest {
 

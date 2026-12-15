@@ -36,7 +36,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -96,7 +98,11 @@ class VerificationControllerTrustStatementIT extends AbstractVerificationControl
 
     private static final UUID REQUEST_ID = UUID.fromString("aabbccdd-aabb-aabb-aabb-aabbccdd0001");
     private static final UUID REQUEST_ID_WITH_VQPS = UUID.fromString("aabbccdd-aabb-aabb-aabb-aabbccdd0002");
+    private static final UUID REQUEST_ID_WITH_EXPIRED_VQPS = UUID.fromString("aabbccdd-aabb-aabb-aabb-aabbccdd0003");
+    private static final UUID REQUEST_ID_WITH_INVALID_VQPS = UUID.fromString("aabbccdd-aabb-aabb-aabb-aabbccdd0004");
     private static final String VQPS_QUERY_HASH = "test-query-hash-abc123";
+    private static final String VQPS_EXPIRED_HASH = "test-query-hash-expired";
+    private static final String VQPS_INVALID_HASH = "test-query-hash-invalid";
 
     @Autowired
     private MockMvc mockMvc;
@@ -155,6 +161,8 @@ class VerificationControllerTrustStatementIT extends AbstractVerificationControl
     void cleanup() {
         managementRepository.deleteById(REQUEST_ID);
         managementRepository.findById(REQUEST_ID_WITH_VQPS).ifPresent(m -> managementRepository.deleteById(REQUEST_ID_WITH_VQPS));
+        managementRepository.findById(REQUEST_ID_WITH_EXPIRED_VQPS).ifPresent(m -> managementRepository.deleteById(REQUEST_ID_WITH_EXPIRED_VQPS));
+        managementRepository.findById(REQUEST_ID_WITH_INVALID_VQPS).ifPresent(m -> managementRepository.deleteById(REQUEST_ID_WITH_INVALID_VQPS));
         vqpsRepository.deleteAll();
     }
 
@@ -212,7 +220,8 @@ class VerificationControllerTrustStatementIT extends AbstractVerificationControl
     /**
      * Happy path with vqPS: verifies that when a {@link Management} entity carries a
      * {@code vqpsQueryHash} referencing a persisted {@link Vqps} entry, the vqPS JWT is
-     * included as a third entry in {@code verifier_info} alongside {@code idTS} and {@code pvaTS}.
+     * included as a third entry in {@code verifier_info} alongside {@code idTS} and {@code pvaTS},
+     * while the complete {@code dcql_query} is still sent to the wallet.
      *
      * <p>Boundary conditions:</p>
      * <ul>
@@ -223,7 +232,8 @@ class VerificationControllerTrustStatementIT extends AbstractVerificationControl
      * </ul>
      *
      * <p>Expected result: HTTP 200, JWT payload's {@code verifier_info} has exactly 3 entries –
-     * one idTS, one pvaTS, and one vqPS – all in {@code {"format":"jwt","data":"..."}} form.</p>
+     * one idTS, one pvaTS, and one vqPS – all in {@code {"format":"jwt","data":"..."}} form.
+     * The {@code dcql_query} is present and no OAuth2 {@code scope} is sent.</p>
      *
      * @throws Exception if MockMvc or JWT operations fail
      */
@@ -306,14 +316,262 @@ class VerificationControllerTrustStatementIT extends AbstractVerificationControl
         assertThat(dataClaims).containsExactlyInAnyOrder(idTsJwt, pvaTsJwt, vqpsJwt);
 
         assertThat(responseJwt.getJWTClaimsSet().getStringClaim("scope"))
-                .as("scope must match the vqPS scope when vqPS is injected")
-                .isEqualTo("com.example.test_scope");
-        assertThat(responseJwt.getJWTClaimsSet().getClaim("dcql_query"))
-                .as("dcql_query must be absent when scope/vqPS is used (mutually exclusive)")
+                .as("scope must not be sent when a vqPS is injected")
                 .isNull();
+        var dcqlQuery = (Map<String, Object>) responseJwt.getJWTClaimsSet().getClaim("dcql_query");
+        assertThat(dcqlQuery)
+                .as("the complete dcql_query must always be present, even when a vqPS is injected")
+                .containsKey("credentials");
+    }
+
+    /**
+     * Verifies that when the persisted vqPS is expired, it is skipped but the complete
+     * {@code dcql_query} is still sent to the wallet.
+     *
+     * <p>Boundary conditions:</p>
+     * <ul>
+     *   <li>A {@link Vqps} row is pre-seeded in the DB with a known hash but an expired JWT (exp in the past).</li>
+     *   <li>The {@link Management} entity references that hash via {@code vqpsQueryHash}.</li>
+     *   <li>{@link TrustStatementValidator#validateSignature} is stubbed to always succeed.</li>
+     * </ul>
+     *
+     * <p>Expected result: HTTP 200, JWT payload's {@code verifier_info} has exactly 2 entries –
+     * one idTS and one pvaTS (no vqPS). The {@code dcql_query} is present and no OAuth2 {@code scope} is sent.</p>
+     *
+     * @throws Exception if MockMvc or JWT operations fail
+     */
+    @Test
+    void givenIdTsAndPvaTsAndExpiredVqps_whenGetRequestObject_thenVerifierInfoContainsOnlyIdTsAndPvaTs()
+            throws Exception {
+
+        // --- arrange: build trust statement JWTs ---
+        ECKey ecKey = new ECKeyGenerator(Curve.P_256).generate();
+        String idTsJwt = buildSignedIdTsJwt(ecKey);
+        String pvaTsJwt = buildSignedPvaTsJwt(ecKey, List.of("last_name", "first_name"));
+
+        // --- arrange: build EXPIRED vqPS JWT and persist it in DB ---
+        // Use past dates for both notBefore and expiresAt, but keep notBefore < expiresAt
+        Instant pastNotBefore = Instant.now().minus(2, ChronoUnit.DAYS);
+        Instant pastExpiresAt = Instant.now().minus(1, ChronoUnit.DAYS);
+        String expiredVqpsJwt = buildSignedVqpsJwtWithDates("com.example.test_scope", pastNotBefore, pastExpiresAt);
+        vqpsRepository.save(Vqps.builder()
+                .queryHash(VQPS_EXPIRED_HASH)
+                .scope("com.example.test_scope")
+                .jwt(expiredVqpsJwt)
+                .expiresAt(pastExpiresAt.getEpochSecond())
+                .build());
+
+        // --- arrange: persist Management entity referencing the expired vqPS hash ---
+        ObjectMapper objectMapper = new ObjectMapper();
+        String dcqlJson = """
+                {
+                  "credentials": [{
+                    "id": "cred1",
+                    "format": "%s",
+                    "meta": { "vct_values": ["https://example.com/vct/v1"] },
+                    "claims": [
+                      {"path": ["last_name"]},
+                      {"path": ["first_name"]}
+                    ]
+                  }]
+                }
+                """.formatted(DcqlTestHelper.DC_SD_JWT_CREDENTIAL_FORMAT);
+
+        managementRepository.save(Management.builder()
+                .id(REQUEST_ID_WITH_EXPIRED_VQPS)
+                .state(VerificationStatus.PENDING)
+                .jwtSecuredAuthorizationRequest(true)
+                .expirationInSeconds(86400)
+                .expiresAt(4070908800000L)
+                .acceptedIssuerDids(List.of(SDJWTCredentialMock.DEFAULT_ISSUER_ID))
+                .dcqlQuery(objectMapper.readValue(dcqlJson, DcqlQuery.class))
+                .vqpsQueryHash(VQPS_EXPIRED_HASH)
+                .build());
+
+        // --- arrange: stub cache & validator ---
+        when(trustStatementCacheService.getIdentityTrustStatement(VERIFIER_DID)).thenReturn(idTsJwt);
+        when(trustStatementCacheService.getProtectedVerificationAuthorizationTrustStatements(VERIFIER_DID))
+                .thenReturn(List.of(pvaTsJwt));
+        doNothing().when(trustStatementValidator).validateSignature(anyString());
+
+        // --- act ---
+        String responseJwtString = mockMvc.perform(get("/oid4vp/api/request-object/" + REQUEST_ID_WITH_EXPIRED_VQPS)
+                        .accept("application/oauth-authz-req+jwt"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        // --- assert ---
+        SignedJWT responseJwt = SignedJWT.parse(responseJwtString);
+        List<Map<String, Object>> verifierInfo = (List<Map<String, Object>>)
+                responseJwt.getJWTClaimsSet().getClaim("verifier_info");
+
+        log.info("[DEMO] verifier_info with expired vqPS (2 entries expected): {}", verifierInfo);
+
+        assertThat(verifierInfo)
+                .isNotNull()
+                .hasSize(2)
+                .allSatisfy(entry -> {
+                    assertThat(entry.get("format")).isEqualTo("jwt");
+                    assertThat((String) entry.get("data")).isNotBlank();
+                });
+
+        var dataClaims = verifierInfo.stream().map(e -> (String) e.get("data")).toList();
+        assertThat(dataClaims).containsExactlyInAnyOrder(idTsJwt, pvaTsJwt);
+
+        assertThat(responseJwt.getJWTClaimsSet().getStringClaim("scope"))
+                .as("scope must not be sent when a vqPS is expired")
+                .isNull();
+        var dcqlQuery = (Map<String, Object>) responseJwt.getJWTClaimsSet().getClaim("dcql_query");
+        assertThat(dcqlQuery)
+                .as("the complete dcql_query must always be present, even when vqPS is expired")
+                .containsKey("credentials");
+    }
+
+    /**
+     * Verifies that when the persisted vqPS has an invalid signature, it is skipped but the complete
+     * {@code dcql_query} is still sent to the wallet.
+     *
+     * <p>Boundary conditions:</p>
+     * <ul>
+     *   <li>A {@link Vqps} row is pre-seeded in the DB with a known hash and a JWT signed with a different key.</li>
+     *   <li>The {@link Management} entity references that hash via {@code vqpsQueryHash}.</li>
+     *   <li>{@link TrustStatementValidator#validateSignature} is stubbed to succeed for idTS/pvaTS but fail for the vqPS JWT.</li>
+     * </ul>
+     *
+     * <p>Expected result: HTTP 200, JWT payload's {@code verifier_info} has exactly 2 entries –
+     * one idTS and one pvaTS (no vqPS). The {@code dcql_query} is present and no OAuth2 {@code scope} is sent.</p>
+     *
+     * @throws Exception if MockMvc or JWT operations fail
+     */
+    @Test
+    void givenIdTsAndPvaTsAndInvalidVqps_whenGetRequestObject_thenVerifierInfoContainsOnlyIdTsAndPvaTs()
+            throws Exception {
+
+        // --- arrange: build trust statement JWTs with one key ---
+        ECKey ecKey = new ECKeyGenerator(Curve.P_256).generate();
+        String idTsJwt = buildSignedIdTsJwt(ecKey);
+        String pvaTsJwt = buildSignedPvaTsJwt(ecKey, List.of("last_name", "first_name"));
+
+        // --- arrange: build vqPS JWT with a DIFFERENT key (signature will fail validation) ---
+        ECKey otherKey = new ECKeyGenerator(Curve.P_256).keyID("other-key").generate();
+        String invalidVqpsJwt = buildSignedVqpsJwtWithKey("com.example.test_scope",
+                Instant.now().plus(30, ChronoUnit.DAYS), otherKey);
+        vqpsRepository.save(Vqps.builder()
+                .queryHash(VQPS_INVALID_HASH)
+                .scope("com.example.test_scope")
+                .jwt(invalidVqpsJwt)
+                .expiresAt(Instant.now().plus(30, ChronoUnit.DAYS).getEpochSecond())
+                .build());
+
+        // --- arrange: persist Management entity referencing the invalid vqPS hash ---
+        ObjectMapper objectMapper = new ObjectMapper();
+        String dcqlJson = """
+                {
+                  "credentials": [{
+                    "id": "cred1",
+                    "format": "%s",
+                    "meta": { "vct_values": ["https://example.com/vct/v1"] },
+                    "claims": [
+                      {"path": ["last_name"]},
+                      {"path": ["first_name"]}
+                    ]
+                  }]
+                }
+                """.formatted(DcqlTestHelper.DC_SD_JWT_CREDENTIAL_FORMAT);
+
+        managementRepository.save(Management.builder()
+                .id(REQUEST_ID_WITH_INVALID_VQPS)
+                .state(VerificationStatus.PENDING)
+                .jwtSecuredAuthorizationRequest(true)
+                .expirationInSeconds(86400)
+                .expiresAt(4070908800000L)
+                .acceptedIssuerDids(List.of(SDJWTCredentialMock.DEFAULT_ISSUER_ID))
+                .dcqlQuery(objectMapper.readValue(dcqlJson, DcqlQuery.class))
+                .vqpsQueryHash(VQPS_INVALID_HASH)
+                .build());
+
+        // --- arrange: stub cache ---
+        when(trustStatementCacheService.getIdentityTrustStatement(VERIFIER_DID)).thenReturn(idTsJwt);
+        when(trustStatementCacheService.getProtectedVerificationAuthorizationTrustStatements(VERIFIER_DID))
+                .thenReturn(List.of(pvaTsJwt));
+
+        // --- arrange: stub validator to succeed for idTS/pvaTS (signed with ecKey) but fail for vqPS (signed with otherKey) ---
+        doNothing().when(trustStatementValidator).validateSignature(eq(idTsJwt));
+        doNothing().when(trustStatementValidator).validateSignature(eq(pvaTsJwt));
+        doThrow(new ch.admin.bj.swiyu.jwtvalidator.JwtValidatorException("vqPS signature verification failed"))
+                .when(trustStatementValidator).validateSignature(eq(invalidVqpsJwt));
+
+        // --- act ---
+        String responseJwtString = mockMvc.perform(get("/oid4vp/api/request-object/" + REQUEST_ID_WITH_INVALID_VQPS)
+                        .accept("application/oauth-authz-req+jwt"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        // --- assert ---
+        SignedJWT responseJwt = SignedJWT.parse(responseJwtString);
+        List<Map<String, Object>> verifierInfo = (List<Map<String, Object>>)
+                responseJwt.getJWTClaimsSet().getClaim("verifier_info");
+
+        log.info("[DEMO] verifier_info with invalid vqPS (2 entries expected): {}", verifierInfo);
+
+        assertThat(verifierInfo)
+                .isNotNull()
+                .hasSize(2)
+                .allSatisfy(entry -> {
+                    assertThat(entry.get("format")).isEqualTo("jwt");
+                    assertThat((String) entry.get("data")).isNotBlank();
+                });
+
+        var dataClaims = verifierInfo.stream().map(e -> (String) e.get("data")).toList();
+        assertThat(dataClaims).containsExactlyInAnyOrder(idTsJwt, pvaTsJwt);
+
+        assertThat(responseJwt.getJWTClaimsSet().getStringClaim("scope"))
+                .as("scope must not be sent when a vqPS signature is invalid")
+                .isNull();
+        var dcqlQuery = (Map<String, Object>) responseJwt.getJWTClaimsSet().getClaim("dcql_query");
+        assertThat(dcqlQuery)
+                .as("the complete dcql_query must always be present, even when vqPS signature is invalid")
+                .containsKey("credentials");
     }
 
     // --- helpers ---
+
+    /**
+     * Builds a vqPS JWT using the provided signing key (instead of generating a new one).
+     * Used to create a vqPS with a known-invalid signature for testing.
+     */
+    private String buildSignedVqpsJwtWithKey(String scope, Instant expiresAt, ECKey ecKey) throws Exception {
+        Map<String, Object> dcqlQuery = Map.of(
+                "credentials", List.of(Map.of(
+                        "id", "cred1",
+                        "format", DcqlTestHelper.DC_SD_JWT_CREDENTIAL_FORMAT,
+                        "meta", Map.of("vct_values", List.of("https://example.com/vct/v1")),
+                        "claims", List.of(
+                                Map.of("path", List.of("last_name")),
+                                Map.of("path", List.of("first_name"))
+                        )
+                ))
+        );
+
+        SignedJWT vqpsJwt = new VqPsBuilder()
+                .withKid(TRUST_REGISTRY_KID)
+                .withSubject(VERIFIER_SUBJECT_DID)
+                .withValidity(Instant.now(), expiresAt)
+                .withJti(UUID.randomUUID().toString())
+                .addPurposeName("Test Verification", "en")
+                .addPurposeName("Testverifikation", "de-CH")
+                .addPurposeDesc("This is a test verification.", "en")
+                .addPurposeDesc("Dies ist eine Testverifikation.", "de-CH")
+                .withRequest(scope, dcqlQuery)
+                .build();
+
+        vqpsJwt.sign(new ECDSASigner(ecKey));
+        return vqpsJwt.serialize();
+    }
 
     /**
      * Builds a signed {@code idTS} JWT using the given EC key.
@@ -367,6 +625,10 @@ class VerificationControllerTrustStatementIT extends AbstractVerificationControl
      * @return compact-serialized signed vqPS JWT
      */
     private String buildSignedVqpsJwt(String scope, Instant expiresAt) throws Exception {
+        return buildSignedVqpsJwtWithDates(scope, Instant.now(), expiresAt);
+    }
+
+    private String buildSignedVqpsJwtWithDates(String scope, Instant notBefore, Instant expiresAt) throws Exception {
         var ecKey = new ECKeyGenerator(Curve.P_256).keyID("test-vqps-key").generate();
 
         Map<String, Object> dcqlQuery = Map.of(
@@ -384,7 +646,7 @@ class VerificationControllerTrustStatementIT extends AbstractVerificationControl
         SignedJWT vqpsJwt = new VqPsBuilder()
                 .withKid(TRUST_REGISTRY_KID)
                 .withSubject(VERIFIER_SUBJECT_DID)
-                .withValidity(Instant.now(), expiresAt)
+                .withValidity(notBefore, expiresAt)
                 .withJti(UUID.randomUUID().toString())
                 .addPurposeName("Test Verification", "en")
                 .addPurposeName("Testverifikation", "de-CH")

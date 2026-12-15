@@ -6,7 +6,7 @@ import ch.admin.bj.swiyu.verifier.common.exception.ConfigurationException;
 import ch.admin.bj.swiyu.verifier.infrastructure.webhook.BasicApiKeyAuthenticator;
 import ch.admin.bj.swiyu.verifier.infrastructure.webhook.NoOpWebhookRequestAuthenticator;
 import ch.admin.bj.swiyu.verifier.infrastructure.webhook.OAuth2ClientCredentialsAuthenticator;
-import ch.admin.bj.swiyu.verifier.infrastructure.webhook.WebhookRequestAuthenticator;
+import ch.admin.bj.swiyu.verifier.service.webhook.WebhookRequestAuthenticator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;

@@ -1,6 +1,7 @@
 package ch.admin.bj.swiyu.verifier.infrastructure.webhook;
 
 
+import ch.admin.bj.swiyu.verifier.service.webhook.WebhookRequestAuthenticator;
 import org.springframework.web.reactive.function.client.WebClient;
 
 /**

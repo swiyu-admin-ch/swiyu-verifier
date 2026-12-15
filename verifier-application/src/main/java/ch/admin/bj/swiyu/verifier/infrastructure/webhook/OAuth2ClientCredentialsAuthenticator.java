@@ -1,5 +1,7 @@
 package ch.admin.bj.swiyu.verifier.infrastructure.webhook;
 
+import ch.admin.bj.swiyu.verifier.service.webhook.WebhookAuthenticationException;
+import ch.admin.bj.swiyu.verifier.service.webhook.WebhookRequestAuthenticator;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;

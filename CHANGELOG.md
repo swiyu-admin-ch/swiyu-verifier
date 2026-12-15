@@ -9,10 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Added
 - Support referencing an already-published verification query public statement by `vqps_jti` when creating a verification `(swiyu-verifier #478)`
+- Added configuration for explicitly configuring security for management endpoints in application.security.management
+  `(#1533)`
+- Added OAuth to secure monitoring endpoints in application.security.monitoring `(#1533)`
 
-## Changed
+### Changed
 
-## Fixed
+- Moved monitoring application configuration from monitoring.basic-auth to application.security.monitoring.basic-auth
+  `(#1533)`
 
 # [5.2.0] - 2026-12-08
 

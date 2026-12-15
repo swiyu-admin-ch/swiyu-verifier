@@ -3,6 +3,7 @@ package ch.admin.bj.swiyu.verifier.infrastructure.scheduler;
 import ch.admin.bj.swiyu.verifier.common.config.WebhookProperties;
 import ch.admin.bj.swiyu.verifier.domain.callback.CallbackEvent;
 import ch.admin.bj.swiyu.verifier.domain.callback.CallbackEventRepository;
+import ch.admin.bj.swiyu.verifier.infrastructure.webhook.BasicApiKeyAuthenticator;
 import ch.admin.bj.swiyu.verifier.infrastructure.webhook.WebhookEventProcessor;
 import ch.admin.bj.swiyu.verifier.service.callback.CallbackEventProducer;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,7 +44,6 @@ class WebhookEventProcessorTest {
     @InjectMocks
     private CallbackEventProducer callbackEventProducer;
 
-    @InjectMocks
     private WebhookEventProcessor webhookEventProcessor;
 
     @BeforeEach
@@ -52,6 +52,8 @@ class WebhookEventProcessorTest {
         when(webhookProperties.getCallbackUri()).thenReturn("http://test/callback");
         when(webhookProperties.getApiKeyHeader()).thenReturn("x-api-key");
         when(webhookProperties.getApiKeyValue()).thenReturn("secret");
+
+        webhookEventProcessor = new WebhookEventProcessor(webhookProperties, callbackEventRepository, webClient, new BasicApiKeyAuthenticator("x-api-key", "secret"));
     }
 
     @Test
@@ -81,6 +83,7 @@ class WebhookEventProcessorTest {
         when(requestBodySpec.retrieve()).thenReturn(responseSpec);
         when(responseSpec.toBodilessEntity()).thenReturn(Mono.empty());
         when(requestHeadersSpec.retrieve()).thenReturn(responseSpec);
+        when(requestHeadersSpec.header(anyString(), anyString())).thenReturn(requestHeadersSpec);
 
         webhookEventProcessor.triggerProcessCallback();
 
@@ -110,6 +113,7 @@ class WebhookEventProcessorTest {
                 Mono.error(WebClientResponseException.create(500, "Internal Server Error", null, null, null))
         );
         when(requestHeadersSpec.retrieve()).thenReturn(responseSpec);
+        when(requestHeadersSpec.header(anyString(), anyString())).thenReturn(requestHeadersSpec);
 
         webhookEventProcessor.triggerProcessCallback();
 
@@ -147,6 +151,7 @@ class WebhookEventProcessorTest {
                         new org.springframework.http.HttpHeaders())),
                 Mono.empty()
         );
+        when(requestHeadersSpec.header(anyString(), anyString())).thenReturn(requestHeadersSpec);
 
         webhookEventProcessor.triggerProcessCallback();
 

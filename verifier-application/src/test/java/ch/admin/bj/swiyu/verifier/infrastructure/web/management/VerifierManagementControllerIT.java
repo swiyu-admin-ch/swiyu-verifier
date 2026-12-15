@@ -9,6 +9,8 @@ import ch.admin.bj.swiyu.verifier.service.management.fixtures.ApiFixtures;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -36,6 +38,12 @@ class VerifierManagementControllerIT extends AbstractMockMvcIT {
 
     private final List<String> issuerDIDs = List.of(UUID.randomUUID().toString());
 
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("application.security.monitoring.oauth-resource-server-enabled", () -> "false");
+        registry.add("application.security.management.oauth-resource-server-enabled", () -> "false");
+    }
 
     /**
      * A credential query without vct_values must be rejected as bad request instead of failing with a server error

@@ -47,7 +47,7 @@
         <postgres.version>42.7.15</postgres.version>
         <swagger-parser.version>2.1.49</swagger-parser.version>
         <mockserver-client-java.version>7.6.0</mockserver-client-java.version>
-        <netty.version>4.2.21.Final</netty.version>
+        <netty.version>4.2.22.Final</netty.version>
         <!-- Sonar -->
         <sonar.cpd.exclusions>
             **/*Dto.java,**/domain/*
@@ -64,7 +64,7 @@
         <jjwt-impl.version>0.12.6</jjwt-impl.version>
         <jjwt-jackson.version>0.12.6</jjwt-jackson.version>
         <skip.doc-generate>true</skip.doc-generate>
-        <generic-java-lib.version>3.4.1</generic-java-lib.version>
+        <generic-java-lib.version>3.5.1</generic-java-lib.version>
         <pact.version>4.7.7</pact.version>
         <openapi-generator-maven-plugin.version>7.27.0</openapi-generator-maven-plugin.version>
         <!-- Fixes CVE-2026-13006 -->

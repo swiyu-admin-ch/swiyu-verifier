@@ -1,6 +1,7 @@
 package ch.admin.bj.swiyu.verifier.service.management;
 
 import ch.admin.bj.swiyu.verifier.dto.management.CreateVerificationManagementDto;
+import ch.admin.bj.swiyu.verifier.dto.management.VerificationPurposeDto;
 import ch.admin.bj.swiyu.verifier.dto.management.dcql.DcqlCredentialDto;
 import ch.admin.bj.swiyu.verifier.dto.management.dcql.DcqlCredentialMetaDto;
 import ch.admin.bj.swiyu.verifier.dto.management.dcql.DcqlQueryDto;
@@ -9,6 +10,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -106,6 +109,26 @@ class CreateVerificationManagementValidatorTest {
         assertDoesNotThrow(() -> CreateVerificationManagementValidator.validate(request));
     }
 
+    @Test
+    void validate_shouldThrow_whenVqpsJtiAndVerificationPurposeAreBothProvided() {
+        var request = new CreateVerificationManagementDto(
+                null,
+                null,
+                null,
+                null,
+                null,
+                new VerificationPurposeDto("com.example.age", Map.of("default", "Age"), Map.of("default", "Age check")),
+                UUID.randomUUID(),
+                null
+        );
+
+        var exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> CreateVerificationManagementValidator.validate(request));
+
+        assertEquals("verification_purpose and vqps_jti are mutually exclusive", exception.getMessage());
+    }
+
     private CreateVerificationManagementDto createRequest(DcqlQueryDto dcqlQuery) {
         return new CreateVerificationManagementDto(
                 null, // acceptedIssuerDids
@@ -114,6 +137,7 @@ class CreateVerificationManagementValidatorTest {
                 null, // configuration_override
                 dcqlQuery,
                 null, // verificationPurpose
+                null, // vqpsJti
                 null // redirectUri
         );
     }

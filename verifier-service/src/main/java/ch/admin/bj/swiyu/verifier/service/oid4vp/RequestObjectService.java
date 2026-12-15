@@ -102,6 +102,10 @@ public class RequestObjectService {
                 .state(managementEntity.getOauthState())
                 .build();
 
+        if (managementEntity.getVqpsJti() != null && trustStatementInjectionService.isEmpty()) {
+            throw new IllegalStateException("Trust Registry integration is required to inject the referenced vqPS");
+        }
+
         // Optional TP2.0 enrichment: when the trust-registry integration is enabled, inject the
         // verifier_info array (idTS + pvaTS). The clientId already resolved in effectiveConfig
         // doubles as the verifier DID looked up in the trust registry.

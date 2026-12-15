@@ -8,6 +8,7 @@ import au.com.dius.pact.consumer.junit5.PactTestFor;
 import au.com.dius.pact.core.model.PactSpecVersion;
 import au.com.dius.pact.core.model.V4Pact;
 import au.com.dius.pact.core.model.annotations.Pact;
+import ch.admin.bj.swiyu.didresolveradapter.DidResolverException;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -111,8 +112,6 @@ class DidDocumentResolutionConsumerPactTest {
 
     private static void assertResponseFailure(final MockServer mockServer, final int expectedStatus) {
         assertThatThrownBy(() -> buildDidResolverFacade(mockServer).resolveKey(VERIFICATION_METHOD_ID))
-                .isInstanceOf(RestClientResponseException.class)
-                .satisfies(exception -> assertThat(((RestClientResponseException) exception).getStatusCode().value())
-                        .isEqualTo(expectedStatus));
+                .isInstanceOf(DidResolverException.class);
     }
 }

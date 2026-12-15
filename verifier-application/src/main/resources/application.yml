@@ -82,7 +82,7 @@ application:
       oauth-resource-server-enabled: ${OAUTH_RESOURCE_SERVER_ENABLED:true}
       # Allow DPoP-bound access tokens (RFC 9449) on the management API in addition to Bearer tokens.
       # Requires the authorization server to issue DPoP-bound tokens (cnf.jkt claim, or cnf.jkt in the
-      # introspection response for opaque tokens). Defaults to false (Bearer only).
+      # introspection response for opaque tokens)..
       dpop-resource-server-enabled: ${DPOP_RESOURCE_SERVER_ENABLED:true}
     monitoring:
       # Enforcing usage of OAuth server for monitoring endpoints. If set to true, the OAuth Server still must be configured using
@@ -90,7 +90,7 @@ application:
       oauth-resource-server-enabled: ${MONITORING_OAUTH_RESOURCE_SERVER_ENABLED:true}
       # Allow DPoP-bound access tokens (RFC 9449) on the management API in addition to Bearer tokens.
       # Requires the authorization server to issue DPoP-bound tokens (cnf.jkt claim, or cnf.jkt in the
-      # introspection response for opaque tokens). Defaults to false (Bearer only).
+      # introspection response for opaque tokens).
       dpop-resource-server-enabled: ${MONITORING_DPOP_RESOURCE_SERVER_ENABLED:true}
       basic-auth:
         enabled: ${MONITORING_BASIC_AUTH_ENABLED:false}

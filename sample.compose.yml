@@ -38,6 +38,20 @@ services:
       POSTGRES_DB: "verifier_db"
       POSTGRES_JDBC: "jdbc:postgresql://verifier_postgres:5432/verifier_db"
 
+
+      # OAuth Configuration - used by both management & monitoring endpoints
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: "https://www.my.oauth.server.example.com" # This must be the URI of your OAuth server - for example keycloak
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWSALGORITHMS: ES256,Ed25519 # Choose accepted algorithms for OAuth JWT
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_AUDIENCES: "https://www.my.issuer.example.com"
+
+      # Securing management endpoints
+      OAUTH_RESOURCE_SERVER_ENABLED: "true"
+      DPOP_RESOURCE_SERVER_ENABLED: "true"
+
+      # Securing monitoring endpoints
+      MONITORING_OAUTH_RESOURCE_SERVER_ENABLED: "true"
+      MONITORING_DPOP_RESOURCE_SERVER_ENABLED: "true"
+
 configs:
   openid_client_metadata_sample:
     # Verifier logo configuration guide: https://swiyu-admin-ch.github.io/cookbooks/vc-visual-presentation-oca/#verifier-logo

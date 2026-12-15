@@ -8,7 +8,13 @@ spring:
     show-sql: true
     hibernate:
       ddl-auto: none
-
+  datasource:
+    hikari:
+      leak-detection-threshold: 2000
+      maximum-pool-size: 4
+      minimum-idle: 1
+      idle-timeout: 100
+      connection-timeout: 1000
   docker:
     compose:
       enabled: false

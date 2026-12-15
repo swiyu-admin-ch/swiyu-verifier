@@ -436,6 +436,11 @@
                             <profiles>
                                 <profile>local</profile>
                             </profiles>
+                            <environmentVariables>
+                                <!-- Documentation generation runs without an OAuth2 resource server.
+                                     Monitoring OAuth2 is enabled by default, so opt out for this execution only. -->
+                                <MONITORING_OAUTH_RESOURCE_SERVER_ENABLED>false</MONITORING_OAUTH_RESOURCE_SERVER_ENABLED>
+                            </environmentVariables>
                         </configuration>
                     </execution>
                     <execution>

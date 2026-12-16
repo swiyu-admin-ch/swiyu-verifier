@@ -2,6 +2,7 @@ package ch.admin.bj.swiyu.verifier.service.trust;
 
 import ch.admin.bj.swiyu.core.trust.client.api.Statements20Api;
 import ch.admin.bj.swiyu.core.trust.client.invoker.ApiClient;
+import ch.admin.bj.swiyu.tsverifier.statement.StatementParser;
 import ch.admin.bj.swiyu.verifier.common.config.TrustRegistryProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -49,5 +50,10 @@ public class TrustRegistryConfig {
     @Bean
     public Statements20Api statements20Api(ApiClient trustRegistryApiClient) {
         return new Statements20Api(trustRegistryApiClient);
+    }
+
+    @Bean
+    public StatementParser statementParser() {
+        return new StatementParser();
     }
 }

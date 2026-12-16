@@ -28,8 +28,8 @@ public class TestTrustStatementGenerator {
                 }""".formatted(trustIssuerKid),
                 """
                         {
+                            "jti": "3f1c9b0e-7a52-4a0e-9c1b-2f3e4d5a6b7c",
                             "sub": "%s",
-                            "jti": "07f289d5-8b1f-4604-bf72-53bdcb71ee05",
                             "iat": 1690360968,
                             "exp": 32503676400,
                             "status":  {
@@ -53,7 +53,7 @@ public class TestTrustStatementGenerator {
                               }
                             ]
                         }
-                         """.formatted(subject)));
+                        """.formatted(subject)));
     }
 
     public SignedJWT generatePiaTsJwt(String trustIssuerKid, String subject, String vct) {
@@ -124,8 +124,8 @@ public class TestTrustStatementGenerator {
                 }""".formatted(trustIssuerKid),
                 """
                         {
+                          "jti": "1d2c3b4a-5f6e-4d7c-8b9a-0f1e2d3c4b5a",
                           "iat": 1690360968,
-                          "jti": "07f289d5-8b1f-4604-bf72-53bdcb71ee05",
                           "exp": 32503676400,
                           "status": {
                             "status_list": {
@@ -156,7 +156,7 @@ public class TestTrustStatementGenerator {
                             }
                           ]
                         }
-                            """.formatted(nonCompliantActor)));
+                        """.formatted(nonCompliantActor)));
     }
 
     /**
@@ -183,7 +183,7 @@ public class TestTrustStatementGenerator {
                             "ttl": 5,
                             "sub": "%s"
                         }
-                                        """
+                        """
                         .formatted(statusListUri))
                 .serialize());
     }

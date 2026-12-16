@@ -71,12 +71,9 @@
         <logback-core.version>1.6.8</logback-core.version>
         <!-- Fixes various SNYK-JAVA-ORGAPACHETOMCATEMBED -->
         <tomcat.version>11.0.27</tomcat.version>
-        <!-- Fixes CVE-2026-59889 and SNYK-JAVA-TOOLSJACKSONCORE-19778371. Spring Boot 4.1.1 manages
-             Jackson via two BOMs, jackson-2-bom (com.fasterxml.jackson) and jackson-bom (tools.jackson);
-             both must be bumped together so jackson-annotations/jackson-core stay aligned with
-             jackson-databind -->
-        <jackson-2-bom.version>2.22.4</jackson-2-bom.version>
-        <jackson-bom.version>3.2.4</jackson-bom.version>
+        <!-- Fixes CVE-2026-142546 -->
+        <jackson-2-bom.version>2.23.1</jackson-2-bom.version>
+        <jackson-bom.version>3.3.1</jackson-bom.version>
         <!-- Fixes CVE-2026-147430 (SNYK-JAVA-IONETTY-24222452) -->
         <netty.version>4.2.22.Final</netty.version>
         <!-- Fixes CVE-2026-92877 (SNYK-JAVA-ORGGLASSFISHJAXB-20883142) -->

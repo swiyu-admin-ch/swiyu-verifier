@@ -251,6 +251,9 @@ class RequestObjectServiceTest {
         SignedJWT jwt = SignedJWT.parse(jwtString);
         var claims = jwt.getJWTClaimsSet();
         assertThat(claims.getStringClaim("client_id")).as("DID was overridden").isEqualTo(overrideDidResult);
+        assertThat(jwt.getJWTClaimsSet().getJSONObjectClaim("client_metadata").get("client_id"))
+                .as("client_metadata.client_id must match the overridden client_id claim")
+                .isEqualTo(overrideDidResult);
         assertThat(claims.getStringClaim("response_uri")).as("Was using overridden external url").startsWith(externalUrl);
     }
 

@@ -47,7 +47,10 @@
         <postgres.version>42.7.15</postgres.version>
         <swagger-parser.version>2.1.49</swagger-parser.version>
         <mockserver-client-java.version>7.6.0</mockserver-client-java.version>
+        <!-- Fixes CVE-2026-147430 (SNYK-JAVA-IONETTY-24222452) -->
         <netty.version>4.2.22.Final</netty.version>
+        <!-- Fixes CVE-2026-92877 (SNYK-JAVA-ORGGLASSFISHJAXB-20883142) -->
+        <glassfish-jaxb.version>4.0.10</glassfish-jaxb.version>
         <!-- Sonar -->
         <sonar.cpd.exclusions>
             **/*Dto.java,**/domain/*

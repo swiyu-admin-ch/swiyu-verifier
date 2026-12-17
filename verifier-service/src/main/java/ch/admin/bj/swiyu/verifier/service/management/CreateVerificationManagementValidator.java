@@ -20,6 +20,9 @@ public class CreateVerificationManagementValidator {
         if (request == null) {
             throw new IllegalArgumentException("CreateVerificationManagement must not be null");
         }
+        if (request.verificationPurpose() != null && request.vqpsJti() != null) {
+            throw new IllegalArgumentException("verification_purpose and vqps_jti are mutually exclusive");
+        }
 
         var dcqlQueryDto = request.dcqlQuery();
         if (dcqlQueryDto == null) {

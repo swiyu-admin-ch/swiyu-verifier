@@ -158,6 +158,21 @@ To set the vqps, you also have to set the `verification_purpose`
 }
 ```
 
+For a vqPS that was already published out of band through the Business Trust API, reference its
+`jti` instead of providing `verification_purpose`. The value is the UUID `jti` claim from the
+published vqPS JWT. The verifier resolves it through
+`GET /api/v2/verification-query-public-statement/{jti}` on the Trust Registry Data Service API.
+```json
+{
+    "...": "...",
+    "vqps_jti": "550e8400-e29b-41d4-a716-446655440000"
+}
+```
+
+`vqps_jti` and `verification_purpose` cannot be used together. The request must still include
+`dcql_query`, and the vqPS must be valid for the effective verifier DID and remain valid for the
+verification session.
+
 > [!NOTE]
 > The `scope` is a unique identifier for this specific query, e.g. 'com.example.age_verification' which should be reused for verifications with the same dcql_query.
 

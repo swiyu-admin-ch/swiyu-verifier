@@ -3,6 +3,8 @@ package ch.admin.bj.swiyu.verifier.infrastructure.scheduler;
 import ch.admin.bj.swiyu.verifier.common.config.WebhookProperties;
 import ch.admin.bj.swiyu.verifier.domain.callback.CallbackEvent;
 import ch.admin.bj.swiyu.verifier.domain.callback.CallbackEventRepository;
+import ch.admin.bj.swiyu.verifier.infrastructure.webhook.BasicApiKeyAuthenticator;
+import ch.admin.bj.swiyu.verifier.service.webhook.WebhookEventProcessor;
 import ch.admin.bj.swiyu.verifier.service.callback.CallbackEventProducer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,7 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
-class CallbackDispatchSchedulerTest {
+class WebhookEventProcessorTest {
     @Mock
     private WebhookProperties webhookProperties;
     @Mock
@@ -42,8 +44,7 @@ class CallbackDispatchSchedulerTest {
     @InjectMocks
     private CallbackEventProducer callbackEventProducer;
 
-    @InjectMocks
-    private CallbackDispatchScheduler callbackDispatchScheduler;
+    private WebhookEventProcessor webhookEventProcessor;
 
     @BeforeEach
     void setUp() {
@@ -51,6 +52,8 @@ class CallbackDispatchSchedulerTest {
         when(webhookProperties.getCallbackUri()).thenReturn("http://test/callback");
         when(webhookProperties.getApiKeyHeader()).thenReturn("x-api-key");
         when(webhookProperties.getApiKeyValue()).thenReturn("secret");
+
+        webhookEventProcessor = new WebhookEventProcessor(webhookProperties, callbackEventRepository, webClient, new BasicApiKeyAuthenticator("x-api-key", "secret"));
     }
 
     @Test
@@ -80,8 +83,9 @@ class CallbackDispatchSchedulerTest {
         when(requestBodySpec.retrieve()).thenReturn(responseSpec);
         when(responseSpec.toBodilessEntity()).thenReturn(Mono.empty());
         when(requestHeadersSpec.retrieve()).thenReturn(responseSpec);
+        when(requestHeadersSpec.header(anyString(), anyString())).thenReturn(requestHeadersSpec);
 
-        callbackDispatchScheduler.triggerProcessCallback();
+        webhookEventProcessor.triggerProcessCallback();
 
         verify(webClient).post();
         verify(callbackEventRepository).delete(event);
@@ -109,8 +113,9 @@ class CallbackDispatchSchedulerTest {
                 Mono.error(WebClientResponseException.create(500, "Internal Server Error", null, null, null))
         );
         when(requestHeadersSpec.retrieve()).thenReturn(responseSpec);
+        when(requestHeadersSpec.header(anyString(), anyString())).thenReturn(requestHeadersSpec);
 
-        callbackDispatchScheduler.triggerProcessCallback();
+        webhookEventProcessor.triggerProcessCallback();
 
         verify(callbackEventRepository, never()).delete(event);
     }
@@ -146,8 +151,9 @@ class CallbackDispatchSchedulerTest {
                         new org.springframework.http.HttpHeaders())),
                 Mono.empty()
         );
+        when(requestHeadersSpec.header(anyString(), anyString())).thenReturn(requestHeadersSpec);
 
-        callbackDispatchScheduler.triggerProcessCallback();
+        webhookEventProcessor.triggerProcessCallback();
 
         verify(callbackEventRepository, never()).delete(failing);
         verify(callbackEventRepository).delete(succeeding);

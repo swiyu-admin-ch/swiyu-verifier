@@ -396,30 +396,75 @@ Callback Object Structure
 
 ### Security
 
-The management endpoints for both the issuer/verifier (generic component) might seem like they're unprotected and that there is a lack of controls securing them. This is because they are meant to be used exclusively by the business issuer/verifier (business component) that are built on top of them by each participant in the ecosystem. The generic component should be considered closer to a library than to stand-alone services. As such these endpoints are meant to be deployed in a way where they can only be accessed by the business component of the software. The threat model therefore excludes attackers being able to send crafted payloads to these management endpoints. If attackers can send anything to these endpoints, they must have completely taken over the business component and can already do everything.
+The management endpoints for both the issuer/verifier (generic component) might seem like they're unprotected and that
+there is a lack of controls securing them. This is because they are meant to be used exclusively by the business
+issuer/verifier (business component) that are built on top of them by each participant in the ecosystem. The generic
+component should be considered closer to a library than to stand-alone services. As such these endpoints are meant to be
+deployed in a way where they can only be accessed by the business component of the software. The threat model therefore
+excludes attackers being able to send crafted payloads to these management endpoints. If attackers can send anything to
+these endpoints, they must have completely taken over the business component and can already do everything.
 
-Management Endpoints can be secured as OAuth2 Resource Server using Spring Security, if required. The generic component leaves user management to the business component.
+Management Endpoints can be secured as OAuth2 Resource Server using Spring Security, if required. The generic component
+leaves user management and multi-tenancy concerns to the business component.
 
-For more details see the official [spring security documentation](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/index.html).
+For more details see the
+official [spring security documentation](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/index.html).
 
-For easy playground setup or when using the component in an isolated zone security starts deactivated. It is activated when the appropriate environment variables are set.
+Security options can be controlled using following options.
+Note that by default OAuth is active to prevent accidentally exposing unprotected endpoints.
+If not providing any of the SPRING_SECURITY_OAUTH2_RESOURCESERVER_... configurations the service will not start.
+
+| Variable                      | Description                                                                                     |
+|-------------------------------|-------------------------------------------------------------------------------------------------|
+| OAUTH_RESOURCE_SERVER_ENABLED | Enables using OAuth. If no working OAuth configuration is found, will stop the service startup. |
+| DPOP_RESOURCE_SERVER_ENABLED  | Enables using DPoP on top of OAuth (Requires OAUTH_RESOURCE_SERVER_ENABLED=true)                | 
 
 #### Fixed single asymmetric key
+
+Spring Security allows configuration of a single key. This should only be used for testing purposes or a development
+environment. Note that for this single public key Spring Security only allows RSA.
+
 | Variable                                                    | Description                                                                                                                                                                                        | Type                             |
 |-------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------|
 | SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_PUBLICKEYLOCATION | URI path to a single public key in pem format. [See Details](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-decoder-public-key) | URI eg: file:/app/public-key.pem |
 
-
 #### Authorization Server
+
+This is the recommended security to protect the management endpoints.
+
 | Variable                                                | Description                                                                                                                                                                                                                                                                        | Type         |
 |---------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------|
-| SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI     | URI to the issuer including path component. Will be resolved to <issuer-uri>/.well-known/openid-configuration to fetch the public key [See Details](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#_specifying_the_authorization_server) | URI / String |
+| SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI     | URI to the generic verifier including path component. Will be resolved to <issuer-uri>/.well-known/openid-configuration to fetch the public key [See Details](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#_specifying_the_authorization_server) | URI / String |
 | SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI     | URI directly to fetch directly the jwk-set instead of fetching the openid connect first.                                                                                                                                                                                           | URI / String |
-| SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWSALGORITHMS | List of algorithms supported for the key of the jkw-set. Defaults to only RS256.                                                                                                                                                                                                   | String       |
+| SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWSALGORITHMS | List of algorithms supported for the key of the jkw-set.                                                                                                                                                                                                                           | String       |
+| SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_AUDIENCES     | This is the audience the JWT was sent to. [See Details](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#_supplying_audiences)                                                                                                             |
 
 Other properties as defined by spring can be used.
 
-Multitenancy is not supported.
+#### DPoP
+
+DPoP-bound access tokens (RFC 9449) are optionally supported in addition to Bearer tokens. The authorization server must
+then issue DPoP-bound tokens (`cnf.jkt` claim, or `cnf.jkt` in the introspection response for opaque tokens).
+
+#### Multitenancy
+
+Multitenancy is not supported. For management interactions the generic verifier expects all requests to come from the
+business verifier.
+If required, the business verifier should implement multitenancy.
+
+#### Monitoring
+
+Monitoring has security options in similar fashion to the management endpoints with the addition of a basic auth option
+to be used if the system setup allows for no security for regular monitoring endpoints.
+
+| Variable                                 | Description                                                                                                                  |
+|:-----------------------------------------|:-----------------------------------------------------------------------------------------------------------------------------|
+| MONITORING_OAUTH_RESOURCE_SERVER_ENABLED | Enables using OAuth for all monitoring endpoints. If no working OAuth configuration is found, will stop the service startup. |
+| MONITORING_DPOP_RESOURCE_SERVER_ENABLED  | Enables using DPoP on top of OAuth (Requires OAUTH_RESOURCE_SERVER_ENABLED=true)                                             | 
+| MONITORING_BASIC_AUTH_ENABLED            | Enables basic auth protection of the /actuator/prometheus endpoint. (Default: false)                                         |
+| MONITORING_BASIC_AUTH_USERNAME           | Sets the username for the basic auth protection of the /actuator/prometheus endpoint.                                        |
+| MONITORING_BASIC_AUTH_PASSWORD           | Sets the password for the basic auth protection of the /actuator/prometheus endpoint.                                        |
+
 
 ### Adding certificates to the image via the `certs` directory
 

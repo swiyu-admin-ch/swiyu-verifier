@@ -4,7 +4,6 @@ import ch.admin.bj.swiyu.core.trust.client.api.VqpsSubmissionB2BApi;
 import ch.admin.bj.swiyu.core.trust.client.invoker.ApiClient;
 import ch.admin.bj.swiyu.verifier.common.config.TrustRegistryProperties;
 import ch.admin.bj.swiyu.verifier.service.vqps.VqpsTokenService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
@@ -48,7 +47,6 @@ import java.util.Set;
  */
 @Slf4j
 @Configuration
-@RequiredArgsConstructor
 @ConditionalOnExpression("'${swiyu.trust-registry.tms-authoring-url:}'.length() > 0 and '${swiyu.trust-registry.oauth-token-url:}'.length() > 0")
 public class VqpsB2BApiConfig {
 
@@ -63,6 +61,17 @@ public class VqpsB2BApiConfig {
     private final WebClient webClient;
     private final VqpsTokenService vqpsTokenService;
 
+    public VqpsB2BApiConfig(TrustRegistryProperties properties, WebClient webClient, VqpsTokenService vqpsTokenService) {
+        this.properties = properties;
+        this.webClient = webClient;
+        this.vqpsTokenService = vqpsTokenService;
+    }
+
+    private static ClientRequest withBearer(ClientRequest request, String token) {
+        return ClientRequest.from(request)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .build();
+    }
 
     /**
      * Creates an {@link ApiClient} for the TMS B2B Authoring API, authenticated via
@@ -111,11 +120,5 @@ public class VqpsB2BApiConfig {
     @Bean
     public VqpsSubmissionB2BApi vqpsSubmissionB2BApi(ApiClient vqpsB2bApiClient) {
         return new VqpsSubmissionB2BApi(vqpsB2bApiClient);
-    }
-
-    private static ClientRequest withBearer(ClientRequest request, String token) {
-        return ClientRequest.from(request)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                .build();
     }
 }

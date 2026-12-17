@@ -4,6 +4,7 @@ import ch.admin.bj.swiyu.verifier.common.config.VerificationProperties;
 import lombok.AllArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.web.reactive.function.client.WebClient;
 
 @Configuration
@@ -13,6 +14,7 @@ public class WebClientConfig {
 
     // used to fetch status lists with max memory size limit
     @Bean
+    @Primary
     public WebClient defaultWebClient(WebClient.Builder builder) {
         return builder
                 .codecs(configurer -> configurer

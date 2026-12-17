@@ -190,7 +190,7 @@ class TrustStatementCacheServiceTest {
     @Test
     void getProtectedIssuanceAuthorizationTrustStatements_whenAllPiaTsInvalid_thenEmptyListReturned() throws Exception {
         String invalidJwt1 = buildJwt(List.of("birth_date"), Instant.now().minusSeconds(60));
-        String invalidJwt2 = buildJwt(List.of("birth_date"), Instant.now().minusSeconds(120));
+        String invalidJwt2 = buildJwt(List.of("age"), Instant.now().minusSeconds(120));
 
         when(trustProtocol20Api.getNewestPiaTS(eq(ISSUER_DID), isNull()))
                 .thenReturn(Mono.just(List.of(invalidJwt1, invalidJwt2)));

@@ -9,10 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Added
 - Support referencing an already-published verification query public statement by `vqps_jti` when creating a verification `(swiyu-verifier #478)`
+- Added `MAX_FORM_POST_SIZE` environment variable for the maximum size of a form-encoded request body such as the
+  wallet response (default 22000000 bytes, 22 MB, so that it stays above `MAX_COMPRESSED_CIPHER_TEXT_LENGTH`) `(#1589)`
 
 ## Changed
 
 ## Fixed
+- Wallet responses with a form-encoded body above 2 MiB were rejected with HTTP 500 by Tomcat's default form size limit,
+  well below the configured JWE size limits. They are now accepted up to `MAX_FORM_POST_SIZE`; larger bodies are
+  rejected with HTTP 413 and unparsable form parameters with HTTP 400 `(#1589)`
+- Corrected the documented defaults of `MAX_COMPRESSED_CIPHER_TEXT_LENGTH` and `MAX_DECOMPRESSED_PAYLOAD_LENGTH` in
+  the README to 21000000 bytes (21 MB) `(#1589)`
 - `client_metadata.client_id` in the request object now always matches the effective `client_id` claim, including per-verification `verifier_did` overrides `(#1791)`
 
 # [5.2.1] - 2026-12-15

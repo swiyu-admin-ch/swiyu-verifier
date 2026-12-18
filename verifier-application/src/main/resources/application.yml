@@ -15,6 +15,7 @@ application:
   deeplink-schema: ${DEEPLINK_SCHEMA:swiyu-verify}
 
   key-management-method: "${SIGNING_KEY_MANAGEMENT_METHOD:key}"
+  # Keep server.tomcat.max-http-form-post-size above max-compressed-cipher-text-length
   max-compressed-cipher-text-length: ${MAX_COMPRESSED_CIPHER_TEXT_LENGTH:21000000} # 21 MB
   max-decompressed-payload-length: ${MAX_DECOMPRESSED_PAYLOAD_LENGTH:21000000} # 21 MB
   max-vcs-accepted: 1 # At the moment the default value is set to 1 as the dcql multiple flag is not fully supported
@@ -81,6 +82,13 @@ verification:
   object-size-limit: 204800 # 200 Kibibyte
   expiry-must-be-present: true # Change this only with caution! If set to true, the verification will fail if a status list does not have an expiry date. If set to false, the verification will succeed even if the vc does not have an expiry date.
 
+server:
+  tomcat:
+    # Maximum size of a form-encoded request body, such as the wallet response sent to the response-data endpoint.
+    # Larger bodies are rejected with HTTP 413. It must stay above application.max-compressed-cipher-text-length,
+    # as an encrypted response also carries the JWE header, key, IV and tag in the same body.
+    # Tomcat's own default of 2 MiB would reject legitimate responses.
+    max-http-form-post-size: ${MAX_FORM_POST_SIZE:22000000} # 22 MB
 
 spring:
   jackson:

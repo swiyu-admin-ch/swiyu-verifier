@@ -86,6 +86,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiErrorDto"
+        "413":
+          description: Content Too Large. The request body exceeds the configured maximum
+            form size (MAX_FORM_POST_SIZE)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorDto"
         "415":
           description: Unsupported Media Type. The request body must be application/x-www-form-urlencoded
           content:

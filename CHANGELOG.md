@@ -20,6 +20,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rejected with HTTP 413 and unparsable form parameters with HTTP 400 `(#1589)`
 - Corrected the documented defaults of `MAX_COMPRESSED_CIPHER_TEXT_LENGTH` and `MAX_DECOMPRESSED_PAYLOAD_LENGTH` in
   the README to 21000000 bytes (21 MB) `(#1589)`
+- `client_metadata.client_id` in the request object now always matches the effective `client_id` claim, including per-verification `verifier_did` overrides `(#1791)`
+
+# [5.2.1] - 2026-12-15
+
+## Fixed
+- Securosys Primus HSM Ed25519 keys (non-`EdECPrivateKey` implementations) are no longer rejected as "Unsupported key type" by upgrade to generic-java-lib 3.5.2 
+- The signing key health check now also verifies Ed25519 signatures instead of only elliptic curve signatures `(#1728)`
+
+
+# [5.2.1] - 2026-12-15
+
+## Fixed
+- Securosys Primus HSM Ed25519 keys (non-`EdECPrivateKey` implementations) are no longer rejected as "Unsupported key type" by upgrade to generic-java-lib 3.5.2 
+- The signing key health check now also verifies Ed25519 signatures instead of only elliptic curve signatures `(#1728)`
 
 # [5.2.0] - 2026-12-08
 

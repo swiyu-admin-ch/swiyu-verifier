@@ -110,8 +110,19 @@ class DidDocumentResolutionConsumerPactTest {
                 "verificationMethodId", VERIFICATION_METHOD_ID);
     }
 
+    /**
+     * Asserts that a failing DID log retrieval fails closed: the HTTP error is propagated as the
+     * cause of a {@link DidResolverException} instead of a key being returned.
+     *
+     * @param mockServer the mocked base registry
+     * @param expectedStatus the HTTP status the base registry responded with
+     */
     private static void assertResponseFailure(final MockServer mockServer, final int expectedStatus) {
         assertThatThrownBy(() -> buildDidResolverFacade(mockServer).resolveKey(VERIFICATION_METHOD_ID))
-                .isInstanceOf(DidResolverException.class);
+                .isInstanceOf(DidResolverException.class)
+                .hasCauseInstanceOf(RestClientResponseException.class)
+                .satisfies(exception -> assertThat(
+                        ((RestClientResponseException) exception.getCause()).getStatusCode().value())
+                        .isEqualTo(expectedStatus));
     }
 }

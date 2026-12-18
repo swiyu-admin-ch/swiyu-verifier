@@ -487,17 +487,7 @@ class TrustStatementCacheServiceTest {
         return jwt.serialize();
     }
 
-    private static String buildVqpsJwt(UUID jti, String subject, String scope, Instant exp) throws Exception {
-        JWTClaimsSet claims = new JWTClaimsSet.Builder()
-                .jwtID(jti.toString())
-                .subject(subject)
-                .claim("request", Map.of("type", "DCQL", "scope", scope, "query", Map.of()))
-                .expirationTime(Date.from(exp))
-                .build();
-        SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.HS256).type(new JOSEObjectType("swiyu-verification-query-public-statement+jwt")).build(), claims);
-        jwt.sign(new MACSigner(HMAC_SECRET));
-        return jwt.serialize();
-    }
+
 }
 
 

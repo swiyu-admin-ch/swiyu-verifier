@@ -47,7 +47,10 @@
         <postgres.version>42.7.15</postgres.version>
         <swagger-parser.version>2.1.49</swagger-parser.version>
         <mockserver-client-java.version>7.6.0</mockserver-client-java.version>
+        <!-- Fixes CVE-2026-147430 (SNYK-JAVA-IONETTY-24222452) -->
         <netty.version>4.2.22.Final</netty.version>
+        <!-- Fixes CVE-2026-92877 (SNYK-JAVA-ORGGLASSFISHJAXB-20883142) -->
+        <glassfish-jaxb.version>4.0.10</glassfish-jaxb.version>
         <!-- Sonar -->
         <sonar.cpd.exclusions>
             **/*Dto.java,**/domain/*
@@ -57,8 +60,8 @@
         </sonar.coverage.exclusions>
 
         <editorconfig-maven-plugin.version>0.2.0</editorconfig-maven-plugin.version>
-        <nimbus-jose-jwt.version>10.11</nimbus-jose-jwt.version>
-        <kotlin-stdlib.version>2.4.21</kotlin-stdlib.version>
+        <nimbus-jose-jwt.version>10.11.1</nimbus-jose-jwt.version>
+        <kotlin-stdlib.version>2.5.0</kotlin-stdlib.version>
         <jna.version>5.19.1</jna.version>
         <sd-jwt.version>1.11</sd-jwt.version>
         <jjwt-impl.version>0.12.6</jjwt-impl.version>
@@ -66,7 +69,7 @@
         <skip.doc-generate>true</skip.doc-generate>
         <generic-java-lib.version>3.5.2</generic-java-lib.version>
         <pact.version>4.7.7</pact.version>
-        <openapi-generator-maven-plugin.version>7.27.0</openapi-generator-maven-plugin.version>
+        <openapi-generator-maven-plugin.version>7.28.0</openapi-generator-maven-plugin.version>
         <!-- Fixes CVE-2026-13006 -->
         <logback-core.version>1.6.8</logback-core.version>
         <!-- Fixes various SNYK-JAVA-ORGAPACHETOMCATEMBED -->

@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Fixed
 - `client_metadata.client_id` in the request object now always matches the effective `client_id` claim, including per-verification `verifier_did` overrides `(#1791)`
+- `sd-jwt_alg_values` and `kb-jwt_alg_values` algorithms are now always set to values technically supported.`(#1801)`
 
 # [5.2.1] - 2026-12-15
 

@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Support referencing an already-published verification query public statement by `vqps_jti` when creating a verification `(swiyu-verifier #478)`
 
 ## Changed
+- ACCEPTED_REGISTRY_HOSTS cannot be left empty anymore to accept all registry hosts. `(#1599)`
 
 ## Fixed
 - `client_metadata.client_id` in the request object now always matches the effective `client_id` claim, including per-verification `verifier_did` overrides `(#1791)`

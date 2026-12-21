@@ -68,6 +68,7 @@ public class ApplicationProperties {
     /**
      * List of accepted registry hosts, containing both status and trust hosts
      */
+    @NotEmpty
     private List<String> acceptedRegistryHosts;
 
     /**

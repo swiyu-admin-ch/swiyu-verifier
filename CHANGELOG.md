@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Changed
 - The distributed TMS token refresh lock is now held for at most 2 minutes instead of 10 minutes, so
   another instance can take over sooner if the instance refreshing the token dies `(#1589)`
+- ACCEPTED_REGISTRY_HOSTS cannot be left empty anymore to accept all registry hosts. `(#1599)`
+- Removed support for `did:tdw` with the upgrade to `generic-java-lib` 4.0.0 `(#1525)`
 
 ## Fixed
 - Webhook callbacks that were already delivered are no longer sent again when the delivery round fails
@@ -30,6 +32,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reuse a token that another instance has already refreshed instead of refreshing it again. The new
   token is committed before the refresh lock is released, and the rejected response is released before
   the request is retried `(#1589)`
+- `client_metadata.client_id` in the request object now always matches the effective `client_id` claim, including per-verification `verifier_did` overrides `(#1791)`
+
+# [5.2.1] - 2026-12-15
+
+## Fixed
+- Securosys Primus HSM Ed25519 keys (non-`EdECPrivateKey` implementations) are no longer rejected as "Unsupported key type" by upgrade to generic-java-lib 3.5.2 
+- The signing key health check now also verifies Ed25519 signatures instead of only elliptic curve signatures `(#1728)`
+
+
+# [5.2.1] - 2026-12-15
+
+## Fixed
+- Securosys Primus HSM Ed25519 keys (non-`EdECPrivateKey` implementations) are no longer rejected as "Unsupported key type" by upgrade to generic-java-lib 3.5.2 
+- The signing key health check now also verifies Ed25519 signatures instead of only elliptic curve signatures `(#1728)`
 
 # [5.2.0] - 2026-12-08
 

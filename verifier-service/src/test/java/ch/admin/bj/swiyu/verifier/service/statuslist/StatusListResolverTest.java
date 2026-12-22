@@ -78,7 +78,7 @@ class StatusListResolverTest {
 
     @Test
     void resolveStatusList_withHttpsOriginalRewrittenToHttps_retrievesRewrittenUrl() {
-        String originalUrl = "https://registry.example/statuslist";
+        String originalUrl = "https://registry.example.com/statuslist";
         String rewrittenUrl = "https://internal.gateway.example/statuslist";
 
         String result = resolveWithRecordingWebClient(originalUrl, rewrittenUrl);
@@ -88,7 +88,7 @@ class StatusListResolverTest {
 
     private String resolveWithRecordingWebClient(String originalUrl, String rewrittenUrl) {
         when(urlRewriteProperties.getRewrittenUrl(originalUrl)).thenReturn(rewrittenUrl);
-        when(applicationProperties.getAcceptedRegistryHosts()).thenReturn(List.of());
+        when(applicationProperties.getAcceptedRegistryHosts()).thenReturn(List.of("internal.gateway.example"));
 
         var requestedUrl = new AtomicReference<String>();
         ExchangeFunction exchangeFunction = request -> {

@@ -160,23 +160,23 @@ class ApplicationPropertiesTest {
     }
 
     @Test
-    void validate_withAcceptedRegistryHostsNull_shouldSucceed() {
+    void validate_withAcceptedRegistryHostsNull_shouldFail() {
         ApplicationProperties properties = createValidProperties();
         properties.setAcceptedRegistryHosts(null);
 
         Set<ConstraintViolation<ApplicationProperties>> violations = validator.validate(properties);
 
-        assertTrue(violations.isEmpty(), "acceptedRegistryHosts is optional and can be null");
+        assertFalse(violations.isEmpty(), "acceptedRegistryHosts must be set");
     }
 
     @Test
-    void validate_withAcceptedRegistryHostsEmptyList_shouldSucceed() {
+    void validate_withAcceptedRegistryHostsEmptyList_shouldFail() {
         ApplicationProperties properties = createValidProperties();
         properties.setAcceptedRegistryHosts(List.of());
 
         Set<ConstraintViolation<ApplicationProperties>> violations = validator.validate(properties);
 
-        assertTrue(violations.isEmpty(), "acceptedRegistryHosts is optional and can be empty");
+        assertFalse(violations.isEmpty(), "acceptedRegistryHosts cannot be empty");
     }
 
     // -------------------------------------------------------------------------
@@ -200,6 +200,7 @@ class ApplicationPropertiesTest {
         properties.setMaxCompressedCipherTextLength(100000);
         properties.setMaxDecompressedPayloadLength(20971520);
         properties.setMaxVcsAccepted(10);
+        properties.setAcceptedRegistryHosts(List.of("https://registry.example.com"));
         return properties;
     }
 

@@ -9,7 +9,9 @@ import ch.admin.bj.swiyu.verifier.service.publickey.DidResolverFacade;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSVerifier;
 import com.nimbusds.jose.crypto.ECDSAVerifier;
+import com.nimbusds.jose.crypto.Ed25519Verifier;
 import com.nimbusds.jose.jwk.JWK;
+import com.nimbusds.jose.jwk.KeyType;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import lombok.RequiredArgsConstructor;
@@ -133,15 +135,39 @@ public class SigningKeyVerificationHealthChecker extends CachedHealthChecker {
     /**
      * Verifies the signature of a signed JWT using the public key from the DID document.
      *
+     * <p>The verifier is selected based on the key type of the resolved JWK, so both
+     * elliptic curve keys (ES256, ES384, ES512) and Ed25519 keys (EdDSA) are supported.</p>
+     *
      * @param signedJwt The signed JWT to verify
-     * @param jwk The Jwk containing the public key
+     * @param jwk The JWK containing the public key
      * @return true if signature verification succeeds, false otherwise
+     * @throws JOSEException if no verifier can be created for the key type of the JWK
      */
     private boolean verifySignature(SignedJWT signedJwt, JWK jwk)
             throws JOSEException {
 
-        // Create verifier and verify signature
-        JWSVerifier verifier = new ECDSAVerifier(jwk.toECKey());
+        // Create a verifier matching the key type and verify the signature
+        JWSVerifier verifier = createVerifier(jwk);
         return signedJwt.verify(verifier);
+    }
+
+    /**
+     * Creates a {@link JWSVerifier} matching the key type of the given JWK.
+     *
+     * @param jwk The JWK containing the public key
+     * @return A verifier able to verify signatures made with the corresponding key
+     * @throws JOSEException if the key type is unsupported or the key is malformed
+     *         (for example an OKP key that does not use the Ed25519 curve)
+     */
+    private static JWSVerifier createVerifier(JWK jwk) throws JOSEException {
+        KeyType keyType = jwk.getKeyType();
+
+        if (KeyType.OKP.equals(keyType)) {
+            return new Ed25519Verifier(jwk.toOctetKeyPair());
+        }
+        if (KeyType.EC.equals(keyType)) {
+            return new ECDSAVerifier(jwk.toECKey());
+        }
+        throw new JOSEException("Unsupported signing key type " + keyType + ": expected EC or OKP (Ed25519)");
     }
 }

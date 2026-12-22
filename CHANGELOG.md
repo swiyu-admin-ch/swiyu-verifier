@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wallet response (default 22000000 bytes, 22 MB, so that it stays above `MAX_COMPRESSED_CIPHER_TEXT_LENGTH`) `(#1589)`
 
 ## Changed
+- ACCEPTED_REGISTRY_HOSTS cannot be left empty anymore to accept all registry hosts. `(#1599)`
+- Removed support for `did:tdw` with the upgrade to `generic-java-lib` 4.0.0 `(#1525)`
 
 ## Fixed
 - Wallet responses with a form-encoded body above 2 MiB were rejected with HTTP 500 by Tomcat's default form size limit,

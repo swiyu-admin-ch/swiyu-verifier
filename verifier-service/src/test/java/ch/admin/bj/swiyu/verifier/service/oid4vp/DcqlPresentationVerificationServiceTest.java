@@ -389,10 +389,10 @@ class DcqlPresentationVerificationServiceTest {
         var requestedCredential = credentialFromDto("""
                 [
                   {"type": "did", "values": ["did:webvh:scid:other-issuer"]},
-                  {"type": "did", "values": ["did:tdw:scid:www.admin.ch"]}
+                  {"type": "did", "values": ["did:webvh:scid:www.admin.ch"]}
                 ]""");
         var management = managementWith(requestedCredential);
-        var sdJwt = mockSdJwt("did:tdw:scid:www.admin.ch#assert-key-01", "Alice");
+        var sdJwt = mockSdJwt("did:webvh:scid:www.admin.ch#assert-key-01", "Alice");
         when(sdJwtLegacyPresentationVerifier.verifySdJwtVpToken(anyString(), eq(management), anyBoolean()))
                 .thenReturn(sdJwtVerificationResult(sdJwt));
         var request = new VerificationPresentationDCQLRequestDto(Map.of(CREDENTIAL_ID, List.of("vp-token-sdjwt")));

@@ -87,14 +87,7 @@ public class StatusListResolver {
     }
 
     private boolean containsValidHost(String rewrittenUrl) throws MalformedURLException {
-
-        var acceptedStatusListHosts = applicationProperties.getAcceptedRegistryHosts();
         var url = URI.create(rewrittenUrl).toURL();
-
-        if (isEmpty(acceptedStatusListHosts)) {
-            return true;
-        }
-
         return applicationProperties.getAcceptedRegistryHosts().contains(url.getHost());
     }
 }

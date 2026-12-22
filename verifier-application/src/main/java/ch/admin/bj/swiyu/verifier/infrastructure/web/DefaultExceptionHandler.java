@@ -10,6 +10,7 @@ import lombok.AllArgsConstructor;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.beans.InvalidPropertyException;
 import org.springframework.http.HttpHeaders;
@@ -34,6 +35,7 @@ import java.util.stream.Collectors;
 import static ch.admin.bj.swiyu.verifier.service.oid4vp.VerificationMapper.toVerificationErrorResponseDto;
 import static java.util.Objects.nonNull;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
+import static org.springframework.http.HttpStatus.CONTENT_TOO_LARGE;
 import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 
 /**
@@ -132,6 +134,36 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
         log.error("Unhandled MultipartException exception occurred", ex);
 
         return createInternalServerErrorResponse(ex.getMessage(), getAcceptHeader(r));
+    }
+
+    /**
+     * Handles request parameters that Tomcat could not parse, most notably a form-encoded body larger than
+     * {@code server.tomcat.max-http-form-post-size} ({@code MAX_FORM_POST_SIZE}).
+     *
+     * <p>Tomcat raises this exception lazily, when the parameters are first read during argument binding, and
+     * attaches the HTTP status it considers appropriate: {@code 413 Content Too Large} for an oversized body and
+     * {@code 400 Bad Request} for other parsing failures. These are client errors and must not be reported as
+     * {@code 500 Internal Server Error}.</p>
+     *
+     * <p>Tomcat's message may quote the offending parameter, e.g. a VP token, so it is neither logged nor returned
+     * to the client.</p>
+     *
+     * @param ex the parameter parsing exception raised by Tomcat
+     * @return a {@code 413} response for an oversized body, a {@code 400} response otherwise
+     */
+    @ExceptionHandler(InvalidParameterException.class)
+    public ResponseEntity<Object> handleInvalidParameterException(InvalidParameterException ex, WebRequest r) {
+        var tooLarge = ex.getErrorCode() == CONTENT_TOO_LARGE.value();
+        log.info("Rejected request with unparsable parameters ({}), {}",
+                tooLarge ? "body too large" : "malformed", r.getDescription(false));
+
+        var error = ApiErrorDto.builder()
+                .status(tooLarge ? CONTENT_TOO_LARGE : BAD_REQUEST)
+                .errorDescription(tooLarge
+                        ? "The request body exceeds the maximum allowed size"
+                        : "The request parameters could not be parsed")
+                .build();
+        return createResponseEntity(error, getAcceptHeader(r));
     }
 
     @ExceptionHandler(NoSuchElementException.class)

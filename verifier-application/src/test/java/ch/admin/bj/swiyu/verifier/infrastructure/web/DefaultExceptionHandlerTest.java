@@ -4,6 +4,7 @@ import ch.admin.bj.swiyu.verifier.dto.ApiErrorDto;
 import ch.admin.bj.swiyu.verifier.common.exception.ConfigurationException;
 import ch.admin.bj.swiyu.verifier.common.exception.ProcessClosedException;
 import jakarta.servlet.http.HttpServletRequest;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -192,6 +193,42 @@ class DefaultExceptionHandlerTest {
             assertNotNull(body);
             assertEquals(message, body.getErrorDescription());
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"application/json", "application/oauth-authz-req+jwt", "application/oauth-authz-req+jwt, application/json", "*/*"})
+    void handleInvalidParameterException_bodyTooLarge_shouldReturnContentTooLarge(String acceptHeader) {
+        final InvalidParameterException ex = new InvalidParameterException(
+                "Parameters were not parsed because the size of the posted data was too big.",
+                HttpStatus.CONTENT_TOO_LARGE.value());
+
+        final ResponseEntity<Object> response = handler.handleInvalidParameterException(ex, mockWebRequest(acceptHeader));
+
+        assertEquals(HttpStatus.CONTENT_TOO_LARGE, response.getStatusCode());
+        if (acceptJsonResponse(acceptHeader)) {
+            assertThat(response.getBody()).isInstanceOf(ApiErrorDto.class);
+            final ApiErrorDto body = (ApiErrorDto) response.getBody();
+            assertNotNull(body);
+            assertEquals("The request body exceeds the maximum allowed size", body.getErrorDescription());
+        } else {
+            assertEquals("The request body exceeds the maximum allowed size", response.getBody());
+        }
+    }
+
+    @Test
+    void handleInvalidParameterException_malformedParameter_shouldReturnBadRequestWithoutParameterValue(CapturedOutput output) {
+        final String parameterValue = "eyJhbGciOiJFUzI1NiJ9.secret%zz";
+        final InvalidParameterException ex = new InvalidParameterException(
+                "Character decoding failed. Parameter [vp_token] with value [%s] has been ignored.".formatted(parameterValue));
+
+        final ResponseEntity<Object> response = handler.handleInvalidParameterException(ex, mockWebRequest(null));
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertThat(response.getBody()).isInstanceOf(ApiErrorDto.class);
+        final ApiErrorDto body = (ApiErrorDto) response.getBody();
+        assertNotNull(body);
+        assertEquals("The request parameters could not be parsed", body.getErrorDescription());
+        assertThat(output.getAll()).doesNotContain(parameterValue).doesNotContain("ERROR");
     }
 
     @Test

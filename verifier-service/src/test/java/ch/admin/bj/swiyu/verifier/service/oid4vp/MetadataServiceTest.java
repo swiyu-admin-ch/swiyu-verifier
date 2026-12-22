@@ -1,4 +1,5 @@
 package ch.admin.bj.swiyu.verifier.service.oid4vp;
+import ch.admin.bj.swiyu.sdjwtutil.SdJwtConstants;
 import ch.admin.bj.swiyu.verifier.domain.management.ConfigurationOverride;
 import ch.admin.bj.swiyu.verifier.domain.management.Management;
 import ch.admin.bj.swiyu.verifier.domain.management.ResponseModeType;
@@ -38,6 +39,67 @@ class MetadataServiceTest {
                 .encryptedResponseEncValuesSupported(List.of("A256GCM"))
                 .additionalProperties(new HashMap<>())
                 .build();
+    }
+
+    @Test
+    void getOpenidClientMetadataForManagementEntity_alwaysOverridesConfiguredVpFormats() {
+        // Given - configured vp_formats_supported differs from the technically known values
+        OpenIdClientMetadataVpFormatSdJwt configuredFormat = new OpenIdClientMetadataVpFormatSdJwt(
+                List.of("ES256"),
+                List.of("ES384")
+        );
+        OpenidClientMetadataDto metadataWithConfiguredVpFormats = OpenidClientMetadataDto.builder()
+                .vpFormatsSupported(new OpenIdClientMetadataVpFormatsSupported(configuredFormat))
+                .encryptedResponseEncValuesSupported(List.of("A256GCM"))
+                .additionalProperties(new HashMap<>())
+                .build();
+        ResponseSpecification responseSpec = ResponseSpecification.builder()
+                .responseModeType(ResponseModeType.DIRECT_POST)
+                .build();
+        Management management = createManagement(null, responseSpec);
+        when(openIdClientMetadataConfiguration.getVerifierMetadata()).thenReturn(metadataWithConfiguredVpFormats);
+
+        // When
+        OpenidClientMetadataDto result = metadataService.getOpenidClientMetadataForManagementEntity(
+                management, responseSpec);
+
+        // Then
+        assertThat(result).isNotNull();
+        assertThat(result.getVpFormatsSupported()).isNotNull();
+        assertThat(result.getVpFormatsSupported().sdJwt().sdJwtAlgs())
+                .containsExactlyInAnyOrderElementsOf(SdJwtConstants.ACCEPTED_TYP_VALUES)
+                .doesNotContain("ES256");
+        assertThat(result.getVpFormatsSupported().sdJwt().kbJwtAlgs())
+                .containsExactlyInAnyOrderElementsOf(SdJwtConstants.ACCEPTED_TYP_VALUES)
+                .doesNotContain("ES384");
+    }
+
+    @Test
+    void getOpenidClientMetadataForManagementEntity_whenVpFormatsConfiguredNull_stillSetsVpFormats() {
+        // Given
+        OpenidClientMetadataDto metadataWithNullVpFormats = OpenidClientMetadataDto.builder()
+                .vpFormatsSupported(null)
+                .encryptedResponseEncValuesSupported(List.of("A256GCM"))
+                .additionalProperties(new HashMap<>())
+                .build();
+        ResponseSpecification responseSpec = ResponseSpecification.builder()
+                .responseModeType(ResponseModeType.DIRECT_POST)
+                .build();
+        Management management = createManagement(null, responseSpec);
+        when(openIdClientMetadataConfiguration.getVerifierMetadata()).thenReturn(metadataWithNullVpFormats);
+
+        // When
+        OpenidClientMetadataDto result = metadataService.getOpenidClientMetadataForManagementEntity(
+                management, responseSpec);
+
+        // Then
+        assertThat(result).isNotNull();
+        assertThat(result.getVpFormatsSupported()).isNotNull();
+        assertThat(result.getVpFormatsSupported().sdJwt()).isNotNull();
+        assertThat(result.getVpFormatsSupported().sdJwt().sdJwtAlgs())
+                .containsExactlyInAnyOrderElementsOf(SdJwtConstants.ACCEPTED_TYP_VALUES);
+        assertThat(result.getVpFormatsSupported().sdJwt().kbJwtAlgs())
+                .containsExactlyInAnyOrderElementsOf(SdJwtConstants.ACCEPTED_TYP_VALUES);
     }
 
     @Test

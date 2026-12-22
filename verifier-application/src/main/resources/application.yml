@@ -105,6 +105,13 @@ verification:
 
 
 spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jws-algorithms:
+            - ES256
+            - ES512
   jackson:
     constructor-detector: use-properties-based
   http:

@@ -68,7 +68,7 @@ public class WebSecurityConfig {
     @Bean
     @Order(100)
     public SecurityFilterChain managmentSecurityFilterChain(HttpSecurity http) throws Exception {
-        if (!hasAnyOAuthProperty()) {
+        if (!hasAnyOAuthProperty() && !managementEndpointSecurityProperties.isOauthResourceServerEnabled()) {
             return allowAccessTo(http, "/management/**").build();
         }
         requireAuthorization(http, "/management/**");

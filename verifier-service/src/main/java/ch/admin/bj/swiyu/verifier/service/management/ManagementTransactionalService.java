@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -112,15 +113,21 @@ public class ManagementTransactionalService {
      * Claims a verification session for exclusive processing by transitioning its state
      * from {@link VerificationStatus#PENDING} to {@link VerificationStatus#IN_PROGRESS}.
      *
-     * <p>Concurrency is handled via <b>optimistic locking</b>: both threads may load and
-     * mutate the entity in memory, but only one can commit. Hibernate issues
+     * <p>A session that is already {@code IN_PROGRESS} is taken over if its claim is older than
+     * {@code application.verification-claim-timeout-seconds}, as the instance holding it has most
+     * likely died while processing. Otherwise a retry of the wallet would be rejected until the
+     * session expires.</p>
+     *
+     * <p>Concurrency is handled via <b>optimistic locking</b>: both threads, possibly on different
+     * instances, may load and mutate the entity in memory, but only one can commit. Hibernate issues
      * {@code UPDATE … WHERE version = ?} at flush time — the losing thread receives an
      * {@link org.springframework.orm.ObjectOptimisticLockingFailureException}, which the
      * caller must handle.</p>
      *
      * @param managementEntityId the session to claim
      * @return the {@link Management} entity in state {@code IN_PROGRESS}
-     * @throws ProcessClosedException                                          if the session is not {@code PENDING} or has expired
+     * @throws ProcessClosedException                                          if the session has expired, is completed
+     *                                                                         or is claimed within the claim timeout
      * @throws EntityNotFoundException                                         if no session exists for the given id
      * @throws org.springframework.orm.ObjectOptimisticLockingFailureException if a concurrent
      *                                                                         thread committed first
@@ -132,9 +139,15 @@ public class ManagementTransactionalService {
                         submissionError(VerificationErrorResponseCode.AUTHORIZATION_REQUEST_OBJECT_NOT_FOUND,
                                 MANAGEMENT_ENTITY_NOT_FOUND + managementEntityId)
                 );
+        var claimTimeout = Duration.ofSeconds(applicationProperties.getVerificationClaimTimeoutSeconds());
         if (m.isProcessStillOpen()) {
             // Mutate state — Hibernate detects the dirty field (optimistic locking)
             m.claimForProcessing();
+        } else if (!m.isExpired() && m.hasStaleClaim(claimTimeout)) {
+            log.warn("Taking over the claim of session {} made at {}, as it is older than {} seconds",
+                    managementEntityId, m.getClaimedAt(), claimTimeout.toSeconds());
+            // Renews the claim time — subject to optimistic locking like the initial claim
+            m.takeOverStaleClaim(claimTimeout);
         } else {
             log.warn("Submission rejected for session {}: current state={}, expired={}",
                     managementEntityId, m.getState(), m.isExpired());

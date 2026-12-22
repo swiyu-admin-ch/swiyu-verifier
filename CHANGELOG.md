@@ -9,12 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Added
 - Support referencing an already-published verification query public statement by `vqps_jti` when creating a verification `(swiyu-verifier #478)`
+- Added `VERIFICATION_CLAIM_TIMEOUT_SEC` environment variable (default 120) for the age after which the claim on a
+  verification that is being processed may be taken over by a retry of the wallet `(#1589)`
 
 ## Changed
 - ACCEPTED_REGISTRY_HOSTS cannot be left empty anymore to accept all registry hosts. `(#1599)`
 - Removed support for `did:tdw` with the upgrade to `generic-java-lib` 4.0.0 `(#1525)`
 
 ## Fixed
+- A verification claimed by an instance that died while processing the presentation no longer stays pending until
+  it expires, with every retry of the wallet rejected with HTTP 410. The claim time is now recorded (migration
+  V3.1.0, adds the nullable column `management.claimed_at`), and a retry takes over a claim older than
+  `VERIFICATION_CLAIM_TIMEOUT_SEC`. If the previous instance still finishes, the result recorded first wins and the
+  other request receives HTTP 410 without sending a second callback `(#1589)`
 - `client_metadata.client_id` in the request object now always matches the effective `client_id` claim, including per-verification `verifier_did` overrides `(#1791)`
 
 # [5.2.1] - 2026-12-15

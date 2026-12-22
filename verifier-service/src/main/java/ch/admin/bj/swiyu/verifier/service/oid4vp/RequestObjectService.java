@@ -86,6 +86,8 @@ public class RequestObjectService {
 
         var responseSpecification = managementEntity.getResponseSpecification();
         var clientMetadata = metadataService.getOpenidClientMetadataForManagementEntity(managementEntity, responseSpecification);
+        // Keep client_metadata.client_id in sync with the effective client_id claim (per-management override + prefix).
+        clientMetadata.setClientId(effectiveConfig.clientId());
 
         var baseRequestObject = RequestObjectDto.builder()
                 .audience(AUDIENCE)

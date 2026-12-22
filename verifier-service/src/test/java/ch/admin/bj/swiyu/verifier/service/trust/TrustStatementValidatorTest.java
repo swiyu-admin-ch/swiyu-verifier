@@ -1,6 +1,7 @@
 package ch.admin.bj.swiyu.verifier.service.trust;
 
 import ch.admin.bj.swiyu.jwtvalidator.DidJwtValidator;
+import ch.admin.bj.swiyu.jwtvalidator.JwtValidatorException;
 import ch.admin.bj.swiyu.statuslist.TokenStatusListVerifier;
 import ch.admin.bj.swiyu.statuslist.dto.StatusVerificationResultDto;
 import ch.admin.bj.swiyu.statuslist.dto.TokenStatusListTokenDto;
@@ -9,11 +10,13 @@ import ch.admin.bj.swiyu.verifier.common.config.TrustRegistryProperties;
 import ch.admin.bj.swiyu.verifier.service.publickey.DidResolverFacade;
 import ch.admin.bj.swiyu.verifier.service.statuslist.StatusListCacheService;
 import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.ECDSASigner;
 import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
@@ -28,15 +31,17 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
 
 public class TrustStatementValidatorTest {
 
     private DidJwtValidator trustStatementDidJwtValidator;
     private TrustRegistryProperties trustRegistryProperties;
     private TokenStatusListTokenDto statusListTokenDto;
+    private TokenStatusListVerifier statusListVerifier;
 
     private TrustStatementValidator validator;
     private ECKey testKey;
@@ -55,7 +60,7 @@ public class TrustStatementValidatorTest {
         StatusListCacheService statusListCacheService = mock(StatusListCacheService.class);
         CacheProperties cacheProperties = mock(CacheProperties.class);
         DidResolverFacade keyLoader = mock(DidResolverFacade.class);
-        TokenStatusListVerifier statusListVerifier = mock(TokenStatusListVerifier.class);
+        statusListVerifier = mock(TokenStatusListVerifier.class);
         validator = new TrustStatementValidator(
                 trustStatementDidJwtValidator,
                 trustRegistryProperties,
@@ -121,6 +126,79 @@ public class TrustStatementValidatorTest {
         var validity = assertDoesNotThrow(() -> validator.trustStatementValidityWindow(testJwt));
         assertThat(validity.isValid()).isTrue();
         assertThat(validity.valditiyWindow()).isGreaterThan(0).isLessThanOrEqualTo(TimeUnit.SECONDS.toNanos(ttl));
+    }
+
+    /**
+     * Verifies that the validator accepts several {@code piaTS} for the same issuer and
+     * evaluates each one independently: a revoked statement must not invalidate an
+     * otherwise valid statement, and the validator must not stop after the first one.
+     *
+     * <p>This is the precondition for the issuer trust evaluation, which sets {@code gucaTM}
+     * as soon as <em>at least one</em> valid {@code piaTS} authorizes the issued VCT (see
+     * {@code TrustProtocol2ValidatorTest}).</p>
+     */
+    @Test
+    void trustStatementValidityWindow_whenMultiplePiaTs_thenEachStatementIsValidatedIndependently() throws IOException {
+        // arrange: two piaTS for different VCTs, the second one is revoked via its status list
+        String validPiaTs = buildPiaTsJwt("urn:test:vct:one", "3f3c6d2e-1c1e-4b6f-9c2f-000000000001");
+        String revokedPiaTs = buildPiaTsJwt("urn:test:vct:two", "3f3c6d2e-1c1e-4b6f-9c2f-000000000002");
+
+        var validStatus = mock(StatusVerificationResultDto.class);
+        when(validStatus.valid()).thenReturn(true);
+        var revokedStatus = mock(StatusVerificationResultDto.class);
+        when(revokedStatus.valid()).thenReturn(false);
+        when(statusListVerifier.verifyStatus(any(), any())).thenReturn(validStatus, revokedStatus);
+
+        // act
+        var first = assertDoesNotThrow(() -> validator.trustStatementValidityWindow(validPiaTs));
+        var second = assertDoesNotThrow(() -> validator.trustStatementValidityWindow(revokedPiaTs));
+
+        // assert
+        assertThat(first.isValid())
+                .as("a valid piaTS must be accepted even though another one is revoked")
+                .isTrue();
+        assertThat(first.valditiyWindow()).isPositive();
+        assertThat(second.isValid())
+                .as("the revoked piaTS must be rejected")
+                .isFalse();
+    }
+
+    @Test
+    void trustStatementValidityWindow_whenSignatureVerificationFails_returnsInvalid() throws JOSEException {
+        doThrow(JwtValidatorException.class).when(trustStatementDidJwtValidator).validateJwt(anyString(), any(JWK.class));
+        var result = assertDoesNotThrow(() -> validator.trustStatementValidityWindow(testJwt));
+        assertThat(result).isNotNull()
+                .extracting(TrustStatementValidator.TrustStatementValidationResult::isValid)
+                .isEqualTo(false);
+    }
+
+    /**
+     * Builds a {@code piaTS} JWT for the given VCT.
+     *
+     * @param vct the VCT the statement authorizes
+     * @param jti the unique token identifier
+     * @return compact-serialized signed piaTS JWT
+     */
+    private String buildPiaTsJwt(String vct, String jti) {
+        SignedJWT jwt = new SignedJWT(
+                new JWSHeader.Builder(JWSAlgorithm.ES256)
+                        .keyID(testKey.getKeyID())
+                        .type(new JOSEObjectType("swiyu-protected-issuance-authorization-trust-statement+jwt"))
+                        .build(),
+                new JWTClaimsSet.Builder()
+                        .jwtID(jti)
+                        .subject(ISS)
+                        .claim("exp", expiry)
+                        .claim("can_issue", Map.of("vct", vct, "vct_name", "Test Credential"))
+                        .claim("status", Map.of(
+                                "status_list", Map.of(
+                                        "idx", 1,
+                                        "uri", STATUS_LIST_URI
+                                )
+                        ))
+                        .build());
+        assertDoesNotThrow(() -> jwt.sign(new ECDSASigner(testKey)));
+        return jwt.serialize();
     }
 
     private String buildExpiringJWT(long expiry) {

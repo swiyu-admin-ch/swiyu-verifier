@@ -10,7 +10,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Validates that a string is a syntactically valid DID of the {@code did:tdw} or {@code did:webvh} method,
+ * Validates that a string is a syntactically valid DID of the {@code did:webvh} method,
  * e.g. {@code did:webvh:<scid>:www.example.com}.
  * <p>
  * The value must be a bare DID: DID URL parameters, paths and fragments (such as {@code #assert-key-01})
@@ -23,7 +23,7 @@ import java.lang.annotation.Target;
 @Constraint(validatedBy = ValidTrustedAuthorityDidValidator.class)
 public @interface ValidTrustedAuthorityDid {
 
-    String message() default "must be a valid did:tdw or did:webvh DID (e.g. did:webvh:<scid>:www.example.com)";
+    String message() default "must be a valid did:webvh DID (e.g. did:webvh:<scid>:www.example.com)";
 
     Class<?>[] groups() default {};
 

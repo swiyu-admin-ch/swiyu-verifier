@@ -36,6 +36,7 @@ import static org.mockito.Mockito.*;
 class TrustStatementCacheServiceTest {
 
     private static final String VERIFIER_DID = "did:webvh:example.com:verifier";
+    private static final String ISSUER_DID = "did:webvh:example.com:issuer";
     private static final byte[] HMAC_SECRET = new byte[32]; // all-zeros, sufficient for test JWTs
 
     private Statements20Api trustProtocol20Api;
@@ -78,7 +79,7 @@ class TrustStatementCacheServiceTest {
         String jwt = buildJwt(List.of("birth_date"), Instant.now().plusSeconds(3600));
         when(trustProtocol20Api.getIdTS(eq(VERIFIER_DID)))
                 .thenReturn(Mono.just(jwt));
-        when(statementValidator.trustStatementValidityWindow(eq(jwt))).thenReturn(new TrustStatementValidationResult(true, 5l));
+        when(statementValidator.trustStatementValidityWindow(eq(jwt))).thenReturn(new TrustStatementValidationResult(true, 5L));
         var result = cacheService.getIdentityTrustStatement(VERIFIER_DID);
 
         assertThat(result).isEqualTo(jwt);
@@ -91,7 +92,7 @@ class TrustStatementCacheServiceTest {
         when(trustProtocol20Api.getIdTS(any()))
                 .thenReturn(Mono.just(jwt));
         when(statementValidator.trustStatementValidityWindow(eq(jwt)))
-            .thenReturn(new TrustStatementValidationResult(true, TimeUnit.SECONDS.toNanos(5l)));
+            .thenReturn(new TrustStatementValidationResult(true, TimeUnit.SECONDS.toNanos(5L)));
 
         cacheService.getIdentityTrustStatement(VERIFIER_DID);
         cacheService.getIdentityTrustStatement(VERIFIER_DID);
@@ -131,7 +132,7 @@ class TrustStatementCacheServiceTest {
     }
 
     @Test
-    void getProtectedVerificationAuthorizationTrustStatements_whenApiReturnsEmpty_thenEmptyListReturned() throws Exception {
+    void getProtectedVerificationAuthorizationTrustStatements_whenApiReturnsEmpty_thenEmptyListReturned() {
         when(trustProtocol20Api.getNewestPvaTS(eq(VERIFIER_DID), isNull()))
                 .thenReturn(Mono.just(List.of()));
 
@@ -144,7 +145,7 @@ class TrustStatementCacheServiceTest {
     }
 
     @Test
-    void getProtectedVerificationAuthorizationTrustStatements_whenApiThrows_thenEmptyListReturned() throws Exception {
+    void getProtectedVerificationAuthorizationTrustStatements_whenApiThrows_thenEmptyListReturned() {
         when(trustProtocol20Api.getNewestPvaTS(any(), any()))
                 .thenReturn(Mono.error(new RuntimeException("connection refused")));
 
@@ -220,6 +221,77 @@ class TrustStatementCacheServiceTest {
     }
 
     @Test
+    void getProtectedIssuanceAuthorizationTrustStatements_whenMultiplePiaTsAndSomeInvalid_thenOnlyValidOnesReturned()
+            throws Exception {
+        String validJwt1 = buildJwt(List.of("birth_date"), Instant.now().plusSeconds(3600));
+        String invalidJwt = buildJwt(List.of("birth_date"), Instant.now().minusSeconds(60));
+        String validJwt2 = buildJwt(List.of("birth_date"), Instant.now().plusSeconds(7200));
+
+        when(trustProtocol20Api.getNewestPiaTS(eq(ISSUER_DID), isNull()))
+                .thenReturn(Mono.just(List.of(validJwt1, invalidJwt, validJwt2)));
+        when(statementValidator.trustStatementValidityWindow(eq(validJwt1)))
+                .thenReturn(new TrustStatementValidationResult(true, TimeUnit.MINUTES.toNanos(5)));
+        when(statementValidator.trustStatementValidityWindow(eq(invalidJwt)))
+                .thenReturn(new TrustStatementValidationResult(false, 0));
+        when(statementValidator.trustStatementValidityWindow(eq(validJwt2)))
+                .thenReturn(new TrustStatementValidationResult(true, TimeUnit.MINUTES.toNanos(10)));
+
+        List<String> result = cacheService.getProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
+
+        assertThat(result)
+                .as("only the piaTS whose validity window is still open must be returned")
+                .containsExactlyInAnyOrder(validJwt1, validJwt2)
+                .doesNotContain(invalidJwt);
+    }
+
+    @Test
+    void getProtectedIssuanceAuthorizationTrustStatements_whenAllPiaTsInvalid_thenEmptyListReturned() throws Exception {
+        String invalidJwt1 = buildJwt(List.of("birth_date"), Instant.now().minusSeconds(60));
+        String invalidJwt2 = buildJwt(List.of("age"), Instant.now().minusSeconds(120));
+
+        when(trustProtocol20Api.getNewestPiaTS(eq(ISSUER_DID), isNull()))
+                .thenReturn(Mono.just(List.of(invalidJwt1, invalidJwt2)));
+        when(statementValidator.trustStatementValidityWindow(eq(invalidJwt1)))
+                .thenReturn(new TrustStatementValidationResult(false, 0));
+        when(statementValidator.trustStatementValidityWindow(eq(invalidJwt2)))
+                .thenReturn(new TrustStatementValidationResult(false, 0));
+
+        List<String> result = cacheService.getProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
+
+        assertThat(result).isEmpty();
+        assertThat(cacheService.getProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID))
+                .as("the empty list must be served from the negative cache instead of re-fetching")
+                .isEmpty();
+        verify(trustProtocol20Api, times(1)).getNewestPiaTS(eq(ISSUER_DID), isNull());
+    }
+
+    @Test
+    void getProtectedIssuanceAuthorizationTrustStatements_whenApiReturnsEmptyPage_thenEmptyListReturned() {
+        when(trustProtocol20Api.getNewestPiaTS(eq(ISSUER_DID), isNull()))
+                .thenReturn(Mono.just(List.of()));
+
+        List<String> result = cacheService.getProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
+
+        assertThat(result).isEmpty();
+        assertThat(cacheService.getProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID))
+                .as("an empty page must be negatively cached so the registry is not spammed")
+                .isEmpty();
+        verify(trustProtocol20Api, times(1)).getNewestPiaTS(eq(ISSUER_DID), isNull());
+    }
+
+    @Test
+    void getProtectedIssuanceAuthorizationTrustStatements_whenApiReturnsNoBody_thenEmptyListReturned() {
+        when(trustProtocol20Api.getNewestPiaTS(eq(ISSUER_DID), isNull()))
+                .thenReturn(Mono.empty());
+
+        List<String> result = cacheService.getProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
+
+        assertThat(result)
+                .as("a missing response body must degrade gracefully to an empty list")
+                .isEmpty();
+    }
+
+    @Test
     void invalidateAllTrustStatements_whenCalled_thenSubsequentFetchHitsApi() throws Exception {
         String jwt = buildJwt(List.of("birth_date"), Instant.now().plusSeconds(3600));
         when(trustProtocol20Api.getNewestPvaTS(eq(VERIFIER_DID), isNull()))
@@ -243,11 +315,9 @@ class TrustStatementCacheServiceTest {
      * and asserts that the returned list contains exactly those five JWT strings (order is not
      * important). It also verifies that each API method is invoked exactly once, ensuring that
      * the service does not perform extra network calls.</p>
-     *
-     * @throws Exception if JWT building or mocking fails (should not happen in this test)
      */
    @Test
-    void getAllIssuanceStatementsFor_whenAllProvided_thenSuccess() throws Exception {
+    void getAllIssuanceStatementsFor_whenAllProvided_thenSuccess() {
         // --- arrange ---------------------------------------------------------
         String idTsJwt   = "idTS-jwt";
         String piTlsJwt  = "piTLS-jwt";
@@ -275,6 +345,131 @@ class TrustStatementCacheServiceTest {
         verify(trustProtocol20Api, times(1)).getActiveNcTLS();
         verify(trustProtocol20Api, times(1)).getNewestPiaTS(eq(VERIFIER_DID), isNull());
     }
+
+    /**
+     * Verifies that the Trust Registry exposes exactly one {@code idTS} per issuer and that
+     * the valid statement is handed to the issuer trust evaluation exactly once. The
+     * {@code viTM} is derived from this single statement.
+     *
+     * @throws Exception if JWT building or mocking fails
+     */
+    @Test
+    void getAllIssuanceStatementsFor_whenIdTsValid_thenIdTsIncludedExactlyOnce() throws Exception {
+        String idTsJwt = buildJwt(List.of(), Instant.now().plusSeconds(3600));
+        when(trustProtocol20Api.getIdTS(eq(ISSUER_DID))).thenReturn(Mono.just(idTsJwt));
+        when(trustProtocol20Api.getActivePiTLS()).thenReturn(Mono.just("piTLS-jwt"));
+        when(trustProtocol20Api.getActiveNcTLS()).thenReturn(Mono.just("ncTLS-jwt"));
+        when(trustProtocol20Api.getNewestPiaTS(eq(ISSUER_DID), isNull()))
+                .thenReturn(Mono.just(List.of("piaTS-jwt")));
+
+        List<String> statements = cacheService.getAllIssuanceStatementsFor(ISSUER_DID);
+
+        assertThat(statements)
+                .as("the single idTS must be included exactly once")
+                .containsOnlyOnce(idTsJwt);
+        assertThat(statements).contains("piTLS-jwt", "ncTLS-jwt", "piaTS-jwt");
+        verify(trustProtocol20Api, times(1)).getIdTS(eq(ISSUER_DID));
+    }
+
+    /**
+     * Verifies that an invalid {@code idTS} is not handed to the issuer trust evaluation.
+     * Without a valid statement {@code viTM} cannot be set, because the statement is filtered
+     * out here before the trust markers are computed.
+     *
+     * @throws Exception if JWT building or mocking fails
+     */
+    @Test
+    void getAllIssuanceStatementsFor_whenIdTsInvalid_thenIdTsOmitted() throws Exception {
+        String invalidIdTsJwt = buildJwt(List.of(), Instant.now().minusSeconds(60));
+        when(trustProtocol20Api.getIdTS(eq(ISSUER_DID))).thenReturn(Mono.just(invalidIdTsJwt));
+        when(statementValidator.trustStatementValidityWindow(eq(invalidIdTsJwt)))
+                .thenReturn(new TrustStatementValidationResult(false, 0));
+        when(trustProtocol20Api.getActivePiTLS()).thenReturn(Mono.just("piTLS-jwt"));
+        when(trustProtocol20Api.getActiveNcTLS()).thenReturn(Mono.just("ncTLS-jwt"));
+        when(trustProtocol20Api.getNewestPiaTS(eq(ISSUER_DID), isNull()))
+                .thenReturn(Mono.just(List.of()));
+
+        List<String> statements = cacheService.getAllIssuanceStatementsFor(ISSUER_DID);
+
+        assertThat(statements)
+                .as("an invalid idTS must not be returned, so viTM cannot be derived from it")
+                .doesNotContain(invalidIdTsJwt);
+        assertThat(statements).containsExactlyInAnyOrder("piTLS-jwt", "ncTLS-jwt");
+    }
+
+    @Test
+    void getAllIssuanceStatementsFor_whenNcTlsValid_thenNcTlsIncludedExactlyOnce() throws Exception {
+        String ncTlsJwt = buildJwt(List.of(), Instant.now().plusSeconds(3600));
+        when(trustProtocol20Api.getIdTS(eq(ISSUER_DID))).thenReturn(Mono.just("idTS-jwt"));
+        when(trustProtocol20Api.getActivePiTLS()).thenReturn(Mono.just("piTLS-jwt"));
+        when(trustProtocol20Api.getActiveNcTLS()).thenReturn(Mono.just(ncTlsJwt));
+        when(trustProtocol20Api.getNewestPiaTS(eq(ISSUER_DID), isNull()))
+                .thenReturn(Mono.just(List.of()));
+
+        List<String> statements = cacheService.getAllIssuanceStatementsFor(ISSUER_DID);
+
+        assertThat(statements)
+                .as("the single ncTLS must be included exactly once")
+                .containsOnlyOnce(ncTlsJwt);
+        assertThat(statements).contains("idTS-jwt", "piTLS-jwt");
+        verify(trustProtocol20Api, times(1)).getActiveNcTLS();
+    }
+
+    @Test
+    void getAllIssuanceStatementsFor_whenNcTlsInvalid_thenNcTlsOmitted() throws Exception {
+        String invalidNcTlsJwt = buildJwt(List.of(), Instant.now().minusSeconds(60));
+        when(trustProtocol20Api.getIdTS(eq(ISSUER_DID))).thenReturn(Mono.just("idTS-jwt"));
+        when(statementValidator.trustStatementValidityWindow(eq(invalidNcTlsJwt)))
+                .thenReturn(new TrustStatementValidationResult(false, 0));
+        when(trustProtocol20Api.getActivePiTLS()).thenReturn(Mono.just("piTLS-jwt"));
+        when(trustProtocol20Api.getActiveNcTLS()).thenReturn(Mono.just(invalidNcTlsJwt));
+        when(trustProtocol20Api.getNewestPiaTS(eq(ISSUER_DID), isNull()))
+                .thenReturn(Mono.just(List.of()));
+
+        List<String> statements = cacheService.getAllIssuanceStatementsFor(ISSUER_DID);
+
+        assertThat(statements)
+                .as("an invalid ncTLS must not be returned, so caTM cannot be derived from it")
+                .doesNotContain(invalidNcTlsJwt);
+        assertThat(statements).containsExactlyInAnyOrder("idTS-jwt", "piTLS-jwt");
+    }
+
+    @Test
+    void getAllIssuanceStatementsFor_whenPiTlsValid_thenPiTlsIncludedExactlyOnce() throws Exception {
+        String piTlsJwt = buildJwt(List.of(), Instant.now().plusSeconds(3600));
+        when(trustProtocol20Api.getIdTS(eq(ISSUER_DID))).thenReturn(Mono.just("idTS-jwt"));
+        when(trustProtocol20Api.getActivePiTLS()).thenReturn(Mono.just(piTlsJwt));
+        when(trustProtocol20Api.getActiveNcTLS()).thenReturn(Mono.just("ncTLS-jwt"));
+        when(trustProtocol20Api.getNewestPiaTS(eq(ISSUER_DID), isNull()))
+                .thenReturn(Mono.just(List.of()));
+
+        List<String> statements = cacheService.getAllIssuanceStatementsFor(ISSUER_DID);
+
+        assertThat(statements)
+                .as("the single piTLS must be included exactly once")
+                .containsOnlyOnce(piTlsJwt);
+        assertThat(statements).contains("idTS-jwt", "ncTLS-jwt");
+        verify(trustProtocol20Api, times(1)).getActivePiTLS();
+    }
+
+    @Test
+    void getAllIssuanceStatementsFor_whenPiTlsInvalid_thenPiTlsOmitted() throws Exception {
+        String invalidPiTlsJwt = buildJwt(List.of(), Instant.now().minusSeconds(60));
+        when(trustProtocol20Api.getIdTS(eq(ISSUER_DID))).thenReturn(Mono.just("idTS-jwt"));
+        when(statementValidator.trustStatementValidityWindow(eq(invalidPiTlsJwt)))
+                .thenReturn(new TrustStatementValidationResult(false, 0));
+        when(trustProtocol20Api.getActivePiTLS()).thenReturn(Mono.just(invalidPiTlsJwt));
+        when(trustProtocol20Api.getActiveNcTLS()).thenReturn(Mono.just("ncTLS-jwt"));
+        when(trustProtocol20Api.getNewestPiaTS(eq(ISSUER_DID), isNull()))
+                .thenReturn(Mono.just(List.of()));
+
+        List<String> statements = cacheService.getAllIssuanceStatementsFor(ISSUER_DID);
+
+        assertThat(statements)
+                .as("an invalid piTLS must not be returned, so gucTM cannot be evaluated from it")
+                .doesNotContain(invalidPiTlsJwt);
+        assertThat(statements).containsExactlyInAnyOrder("idTS-jwt", "ncTLS-jwt");
+    }
     // --- helpers ---
 
     /**
@@ -292,17 +487,7 @@ class TrustStatementCacheServiceTest {
         return jwt.serialize();
     }
 
-    private static String buildVqpsJwt(UUID jti, String subject, String scope, Instant exp) throws Exception {
-        JWTClaimsSet claims = new JWTClaimsSet.Builder()
-                .jwtID(jti.toString())
-                .subject(subject)
-                .claim("request", Map.of("type", "DCQL", "scope", scope, "query", Map.of()))
-                .expirationTime(Date.from(exp))
-                .build();
-        SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.HS256).type(new JOSEObjectType("swiyu-verification-query-public-statement+jwt")).build(), claims);
-        jwt.sign(new MACSigner(HMAC_SECRET));
-        return jwt.serialize();
-    }
+
 }
 
 

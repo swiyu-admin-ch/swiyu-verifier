@@ -13,6 +13,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.web.reactive.function.client.ClientRequest;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
@@ -30,7 +32,7 @@ import java.util.Set;
  *
  * <p>The WebClient filter implements a transparent 401-retry <b>for idempotent methods only</b>
  * (GET / HEAD / OPTIONS). If the server returns {@code 401 Unauthorized} on a safe request,
- * a forced token refresh is triggered via {@link VqpsTokenService#forceRefreshAccessToken()}
+ * a forced token refresh is triggered via {@link VqpsTokenService#forceRefreshAccessToken(String)}
  * and the request is retried once with the new token. Non-idempotent requests (POST / PUT
  * / PATCH / DELETE) are <b>not</b> retried automatically because:
  * <ul>
@@ -42,9 +44,8 @@ import java.util.Set;
  * Higher-level retry of non-idempotent calls must be handled at the caller, where idempotency
  * can be enforced explicitly (e.g. via a deduplication key).</p>
  *
- * <p>Infrastructure beans required by {@link VqpsTokenService} ({@code LockConfiguration}
- * and {@code TokenApi}) are defined in {@link VqpsTokenConfig} to avoid a circular
- * dependency between this class and the service.</p>
+ * <p>The {@code TokenApi} bean required by {@link VqpsTokenService} is defined in
+ * {@link VqpsTokenConfig} to avoid a circular dependency between this class and the service.</p>
  */
 @Slf4j
 @Configuration
@@ -77,22 +78,8 @@ public class VqpsB2BApiConfig {
         var tokenInjectingWebClient = webClient.mutate()
                 .filter((request, next) ->
                         Mono.defer(() -> Mono.justOrEmpty(vqpsTokenService.getAccessToken()))
-                                .flatMap(token -> next.exchange(withBearer(request, token)))
-                                .flatMap(response -> {
-                                    if (response.statusCode() == HttpStatusCode.valueOf(401)
-                                            && IDEMPOTENT_RETRY_METHODS.contains(request.method())) {
-                                        log.debug("vqPS token expired on idempotent {} – retrying after forced refresh",
-                                                request.method());
-                                        return Mono.fromCallable(vqpsTokenService::forceRefreshAccessToken)
-                                                .subscribeOn(Schedulers.boundedElastic())
-                                                .flatMap(newToken -> next.exchange(withBearer(request, newToken)));
-                                    }
-                                    if (response.statusCode() == HttpStatusCode.valueOf(401)) {
-                                        log.warn("vqPS token rejected on non-idempotent {} – not retrying automatically; "
-                                                + "caller is responsible for refresh + idempotent replay", request.method());
-                                    }
-                                    return Mono.just(response);
-                                })
+                                .flatMap(token -> next.exchange(withBearer(request, token))
+                                        .flatMap(response -> retryIfUnauthorized(request, next, token, response)))
                 )
                 .build();
 
@@ -111,6 +98,33 @@ public class VqpsB2BApiConfig {
     @Bean
     public VqpsSubmissionB2BApi vqpsSubmissionB2BApi(ApiClient vqpsB2bApiClient) {
         return new VqpsSubmissionB2BApi(vqpsB2bApiClient);
+    }
+
+    /**
+     * Retries an idempotent request once with a new token if the TMS rejected the token it was sent with.
+     *
+     * @param request  the original request
+     * @param next     the next exchange function in the chain
+     * @param token    the access token the request was sent with
+     * @param response the response to the original request
+     * @return the response to the retried request, or the original response if no retry applies
+     */
+    private Mono<ClientResponse> retryIfUnauthorized(ClientRequest request, ExchangeFunction next, String token,
+                                                     ClientResponse response) {
+        if (response.statusCode() != HttpStatusCode.valueOf(401)) {
+            return Mono.just(response);
+        }
+        if (!IDEMPOTENT_RETRY_METHODS.contains(request.method())) {
+            log.warn("vqPS token rejected on non-idempotent {} – not retrying automatically; "
+                    + "caller is responsible for refresh + idempotent replay", request.method());
+            return Mono.just(response);
+        }
+        log.debug("vqPS token expired on idempotent {} – retrying after forced refresh", request.method());
+        // The rejected response is replaced, so release it to return its connection to the pool
+        return response.releaseBody()
+                .then(Mono.fromCallable(() -> vqpsTokenService.forceRefreshAccessToken(token))
+                        .subscribeOn(Schedulers.boundedElastic()))
+                .flatMap(newToken -> next.exchange(withBearer(request, newToken)));
     }
 
     private static ClientRequest withBearer(ClientRequest request, String token) {

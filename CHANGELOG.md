@@ -9,12 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Added
 - Support referencing an already-published verification query public statement by `vqps_jti` when creating a verification `(swiyu-verifier #478)`
+- Added `DB_IDLE_IN_TRANSACTION_TIMEOUT` (default `120s`), which sets PostgreSQL's
+  `idle_in_transaction_session_timeout` on every pooled connection, so a paused or hung instance no longer
+  holds row locks until its connection is closed. An init SQL configured via
+  `SPRING_DATASOURCE_HIKARI_CONNECTIONINITSQL` keeps working `(#1589)`
+- Added `SWIYU_TMS_TOKEN_REFRESH_WAIT_TIMEOUT` (default `PT30S`) and `SWIYU_TMS_TOKEN_REFRESH_LOCK_AT_MOST_FOR`
+  (default `PT2M`) to configure the TMS access token refresh after a rejected token `(#1589)`
 
 ## Changed
+- The distributed TMS token refresh lock is now held for at most 2 minutes instead of 10 minutes, so
+  another instance can take over sooner if the instance refreshing the token dies `(#1589)`
 - ACCEPTED_REGISTRY_HOSTS cannot be left empty anymore to accept all registry hosts. `(#1599)`
 - Removed support for `did:tdw` with the upgrade to `generic-java-lib` 4.0.0 `(#1525)`
 
 ## Fixed
+- Webhook callbacks that were already delivered are no longer sent again when the delivery round fails
+  later on (e.g. lost database connection). Each event is now sent and marked as delivered in its own
+  transaction, events are sent oldest first, and a round stops at the first event the endpoint cannot be
+  reached for. Delivery remains at-least-once, so receivers must still handle duplicates `(#1589)`
+- When the TMS rejected the vqPS access token, only the instance that got the refresh lock received a new
+  token and requests on all other instances failed immediately. They now wait for the new token and
+  reuse a token that another instance has already refreshed instead of refreshing it again. The new
+  token is committed before the refresh lock is released, and the rejected response is released before
+  the request is retried `(#1589)`
 - `client_metadata.client_id` in the request object now always matches the effective `client_id` claim, including per-verification `verifier_did` overrides `(#1791)`
 
 # [5.2.1] - 2026-12-15

@@ -106,6 +106,13 @@ spring:
     properties:
       hibernate:
         default_schema: ${POSTGRES_DB_SCHEMA:public}
+
+database:
+  # PostgreSQL idle_in_transaction_session_timeout applied to every pooled connection, so the session (and its locks)
+  # of a transaction that stops making progress is ended. Must be longer than the longest pause inside a transaction.
+  # Plain numbers are seconds, 0 disables it.
+  idle-in-transaction-timeout: ${DB_IDLE_IN_TRANSACTION_TIMEOUT:120s}
+
 springdoc:
   swagger-ui:
     path: swagger-ui.html
@@ -218,4 +225,8 @@ swiyu:
       oauth-client-secret: "${secret.swiyu.trust-registry.tms-oauth-client-secret:${SWIYU_TMS_OAUTH_CLIENT_SECRET:}}"
       bootstrap-refresh-token: "${secret.swiyu.trust-registry.tms-bootstrap-refresh-token:${SWIYU_TMS_BOOTSTRAP_REFRESH_TOKEN:}}"
       token-refresh-interval: "${SWIYU_TMS_TOKEN_REFRESH_INTERVAL:PT12H}"
+      # How long a request whose access token was rejected waits for another instance to finish the token refresh.
+      token-refresh-wait-timeout: "${SWIYU_TMS_TOKEN_REFRESH_WAIT_TIMEOUT:PT30S}"
+      # Maximum time the token refresh lock is held if the instance holding it dies or hangs.
+      token-refresh-lock-at-most-for: "${SWIYU_TMS_TOKEN_REFRESH_LOCK_AT_MOST_FOR:PT2M}"
 

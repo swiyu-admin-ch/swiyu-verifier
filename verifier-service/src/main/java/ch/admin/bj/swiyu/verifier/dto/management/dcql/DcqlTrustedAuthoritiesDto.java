@@ -32,9 +32,9 @@ public record DcqlTrustedAuthoritiesDto(
                 "specific to the used Trusted Authorities Query type that allows the identification of " +
                 "an issuer, a trust framework, or a federation that an issuer belongs to. " +
                 "According to OpenID for Verifiable Presentations 1.0, Section 6.1.1, property 'values'. " +
-                "In swiyu context this is the DID of trusted issuers and MUST be a valid did:tdw or did:webvh DID.",
+                "In swiyu context this is the DID of trusted issuers and MUST be a valid did:webvh DID.",
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                example = "[\"did:tdw:<scid>:www.example.com\", \"did:webvh:<scid>:www.admin.ch\", \"did:tdw:<scid>:www.ch.ch\"]")
+                example = "[\"did:webvh:<scid>:www.example.com\", \"did:webvh:<scid>:www.admin.ch\"]")
         @JsonProperty("values")
         @NotEmpty(message = "values must not be null or empty")
         List<@NotEmpty @ValidTrustedAuthorityDid String> values // REQUIRED

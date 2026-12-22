@@ -160,7 +160,7 @@ class ApplicationPropertiesTest {
     }
 
     @Test
-    void validate_withAcceptedRegistryHostsNull_shouldSucceed() {
+    void validate_withAcceptedRegistryHostsNull_shouldFail() {
         ApplicationProperties properties = createValidProperties();
         properties.setAcceptedRegistryHosts(null);
 
@@ -170,7 +170,7 @@ class ApplicationPropertiesTest {
     }
 
     @Test
-    void validate_withAcceptedRegistryHostsEmptyList_shouldSucceed() {
+    void validate_withAcceptedRegistryHostsEmptyList_shouldFail() {
         ApplicationProperties properties = createValidProperties();
         properties.setAcceptedRegistryHosts(List.of());
 

@@ -59,7 +59,7 @@
         <nimbus-jose-jwt.version>10.11.1</nimbus-jose-jwt.version>
         <kotlin-stdlib.version>2.5.0</kotlin-stdlib.version>
         <jna.version>5.19.1</jna.version>
-        <sd-jwt.version>1.11</sd-jwt.version>
+        <sd-jwt.version>1.12</sd-jwt.version>
         <jjwt-impl.version>0.12.6</jjwt-impl.version>
         <jjwt-jackson.version>0.12.6</jjwt-jackson.version>
         <skip.doc-generate>true</skip.doc-generate>

@@ -33,7 +33,7 @@
         </sonar.exclusions>
         <!-- dependency versions -->
         <archunit-junit5.verion>1.5.1</archunit-junit5.verion>
-        <javacrumbs.shedlock.version>7.12.0</javacrumbs.shedlock.version>
+        <javacrumbs.shedlock.version>7.13.0</javacrumbs.shedlock.version>
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
         <springdoc-openapi-starter-webmvc-ui.version>3.3.0</springdoc-openapi-starter-webmvc-ui.version>
         <spring-cloud-starter-bootstrap.version>5.1.0</spring-cloud-starter-bootstrap.version>

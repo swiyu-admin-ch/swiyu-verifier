@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Unit tests for {@link ApplicationProperties} validation constraints.
@@ -177,6 +178,37 @@ class ApplicationPropertiesTest {
         Set<ConstraintViolation<ApplicationProperties>> violations = validator.validate(properties);
 
         assertFalse(violations.isEmpty(), "acceptedRegistryHosts cannot be empty");
+    }
+
+    @Test
+    void getExternalUrl_returnsUrlUnchanged_whenNoTrailingSlash() {
+        ApplicationProperties props = new ApplicationProperties();
+        props.setExternalUrl("https://example.org");
+
+        assertThat(props.getExternalUrl()).isEqualTo("https://example.org");
+    }
+
+    @Test
+    void getExternalUrl_removesTrailingSlash_whenSingleTrailingSlash() {
+        ApplicationProperties props = new ApplicationProperties();
+        props.setExternalUrl("https://example.org/");
+
+        assertThat(props.getExternalUrl()).isEqualTo("https://example.org");
+    }
+
+    @Test
+    void getExternalUrl_removesAllTrailingSlashes_whenMultipleTrailingSlashes() {
+        ApplicationProperties props = new ApplicationProperties();
+        props.setExternalUrl("https://example.org///");
+
+        assertThat(props.getExternalUrl()).isEqualTo("https://example.org");
+    }
+
+    @Test
+    void getExternalUrl_returnsNull_whenExternalUrlNotSet() {
+        ApplicationProperties props = new ApplicationProperties();
+
+        assertThat(props.getExternalUrl()).isNull();
     }
 
     // -------------------------------------------------------------------------

@@ -11,7 +11,7 @@ import org.testcontainers.utility.DockerImageName;
 
 @Slf4j
 public class PostgreSQLContainerInitializer implements ApplicationContextInitializer<ConfigurableApplicationContext> {
-    public static final String POSTGRES_IMAGE_NAME = "postgres:15-alpine";
+    public static final String POSTGRES_IMAGE_NAME = "postgres:19-alpine";
     private static PostgreSQLContainer<?> database;
 
     private static PostgreSQLContainer<?> getDatabase() {

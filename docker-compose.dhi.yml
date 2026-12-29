@@ -1,6 +1,6 @@
 services:
   verifier_postgres:
-    image: postgres:15-alpine
+    image: postgres:19-alpine
     environment:
       POSTGRES_USER: "verifier_user"
       POSTGRES_PASSWORD: "secret"

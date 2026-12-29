@@ -88,6 +88,16 @@ public class ApplicationProperties {
     }
 
     /**
+     * Returns the configured external URL with any trailing slashes removed.
+     * Lombok does not generate a getter for this property because this method is defined explicitly.
+     *
+     * @return the external URL without trailing slashes, or {@code null} if not set
+     */
+    public String getExternalUrl() {
+        return StringUtils.stripEnd(externalUrl, "/");
+    }
+
+    /**
      * Groups the individual opt-in flags for audit information that is otherwise omitted from the
      * management API response to the business verifier (see EIDOMNI-1321).
      */
